@@ -1,0 +1,95 @@
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import vibe  # noqa: E402
+
+
+class Parsing(unittest.TestCase):
+    def test_scenes(self):
+        err = "n:0 pts:0 pts_time:0 x\nn:1 pts_time:2.002 y\n n:2 pts_time:4.5 z"
+        self.assertEqual(vibe.parse_scenes(err), [2.002, 4.5])
+
+    def test_silence_closed_and_open(self):
+        err = ("silence_start: 2.0\nsilence_end: 3.1 | silence_duration: 1.1\n"
+               "silence_start: 8.5\n")
+        self.assertEqual(vibe.parse_silence(err, 10.0), [(2.0, 3.1), (8.5, 10.0)])
+
+    def test_silence_negative_start(self):
+        self.assertEqual(vibe.parse_silence("silence_start: -0.01\nsilence_end: 1.0 | silence_duration: 1.0", 5), [(0.0, 1.0)])
+
+    def test_loudness_takes_summary(self):
+        err = "t: 0.4 M: -70 I:  -70.0 LUFS LRA: 0.0 LU\nSummary:\n  Integrated loudness:\n    I:         -15.2 LUFS\n"
+        self.assertEqual(vibe.parse_loudness(err), -15.2)
+        self.assertIsNone(vibe.parse_loudness("nothing"))
+
+    def test_numbers(self):
+        self.assertEqual(vibe.short_number(1234567), "1.2M")
+        self.assertEqual(vibe.short_number(999), "999")
+        self.assertEqual(vibe.short_number(None), "?")
+        self.assertEqual(vibe.clock(65.4), "1:05")
+
+
+def meta(**over):
+    m = dict(title="T", uploader="u", platform="Instagram", posted="2026-11-01", url="https://x", views=1500, likes=20, comments=3,
+             caption="hello", width=1080, height=1920, fps=30, duration=30.0, has_audio=True, cuts=[1.0, 3.0, 5.0],
+             silence_gaps=[(2.0, 2.6)], loudness=-14.0, transcript={"language": "en", "words": [[0.5, 0.8, "hi"]] * 60,
+             "segments": [{"start": 0.5, "end": 4.0, "text": "hi there everyone"}]}, transcript_note=None, frames=None, folder="out/ab")
+    m.update(over)
+    return m
+
+
+class Report(unittest.TestCase):
+    def test_basic(self):
+        r = vibe.build_report(meta())
+        self.assertIn("1080x1920 vertical", r)
+        self.assertIn("3 cuts, 6 cuts/min", r)
+        self.assertIn("[0:00] hi there everyone", r)
+        self.assertIn("1.5K views", r)
+
+    def test_flags(self):
+        r = vibe.build_report(meta(cuts=[5.0], silence_gaps=[(0, 10)], loudness=-30.0))
+        self.assertIn("first cut only at 5.0s", r)
+        self.assertIn("lots of dead air", r)
+        self.assertIn("loudness -30.0", r)
+
+    def test_no_transcript_is_explained(self):
+        r = vibe.build_report(meta(transcript=None, transcript_note="faster-whisper is not installed"))
+        self.assertIn("Transcript: not available (faster-whisper is not installed)", r)
+
+    def test_long_transcript_is_cut(self):
+        segs = [{"start": i, "end": i + 1, "text": " ".join(["w"] * 50)} for i in range(30)]
+        r = vibe.build_report(meta(transcript={"language": "en", "words": [[0, 1, "w"]] * 1500, "segments": segs}))
+        self.assertIn("more words in transcript.txt", r)
+        self.assertLess(r.count("\n["), 15)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+class RealFile(unittest.TestCase):
+    def test_synthetic_clip(self):
+        d = Path(tempfile.mkdtemp())
+        clip = d / "clip.mp4"
+        # 3 colour blocks of 2s (2 cuts), a tone with 1s of silence in the middle
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y",
+                        "-f", "lavfi", "-i", "color=c=red:s=360x640:d=2:r=25", "-f", "lavfi", "-i", "color=c=blue:s=360x640:d=2:r=25",
+                        "-f", "lavfi", "-i", "color=c=green:s=360x640:d=2:r=25", "-f", "lavfi", "-i", "sine=f=440:d=6",
+                        "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v];[3:a]volume=enable='between(t,2,3)':volume=0[a]",
+                        "-map", "[v]", "-map", "[a]", "-shortest", "-pix_fmt", "yuv420p", str(clip)], check=True)
+        info = vibe.probe(clip)
+        self.assertEqual((info["width"], info["height"]), (360, 640))
+        self.assertAlmostEqual(info["duration"], 6.0, delta=0.2)
+        self.assertEqual(len(vibe.measure_cuts(clip)), 2)
+        gaps, loud = vibe.measure_audio(clip, info["duration"])
+        self.assertEqual(len(gaps), 1)
+        self.assertAlmostEqual(gaps[0][1] - gaps[0][0], 1.0, delta=0.15)
+        self.assertIsNotNone(loud)
+        self.assertIsNotNone(vibe.contact_sheet(clip, info["duration"], d / "f.jpg"))
+        shutil.rmtree(d)
+
+
+if __name__ == "__main__":
+    unittest.main()
