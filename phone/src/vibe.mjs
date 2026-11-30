@@ -36,7 +36,7 @@ function eachLine(chunk, fn) {
 }
 
 /** `command` is the program and its leading arguments, e.g. [python.exe, vibe.py]. `dir` is the vibe-edit folder. */
-export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20 * 60_000, now = Date.now }) {
+export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOSTS, timeoutMs = 20 * 60_000, now = Date.now }) {
   const jobs = new Map()
   let running = null
 
@@ -55,9 +55,15 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
     return begin({ label: String(title || 'Uploaded video').slice(0, 100), argv: [`--title=${String(title || '').slice(0, 100)}`, '--', file] }, lang)
   }
 
+  /** The motion graphics test: renders a short animated title three ways (see graphics/test.mjs). */
+  function startGraphicsTest() {
+    if (!graphics) return { error: 'The graphics test is not available.' }
+    return begin({ label: 'Motion graphics test', argv: [], command: graphics, ready: () => existsSync(graphics[1]) }, 'en')
+  }
+
   function begin(target, lang) {
     if (!LANGS.includes(lang)) return { error: 'Unknown language.' }
-    if (!available()) return { error: 'vibe-edit was not found next to the other projects. Clone it into the same folder and run its Install.cmd.' }
+    if (!(target.ready ? target.ready() : available())) return { error: 'vibe-edit was not found next to the other projects. Clone it into the same folder and run its Install.cmd.' }
     if (running) return { error: 'Another video is being analysed. Wait for it to finish.', busy: running }
     const job = { id: randomBytes(6).toString('hex'), url: target.label, status: 'running', started: now(), progress: 'Starting', percent: 0, report: '', error: '' }
     jobs.set(job.id, job)
@@ -75,7 +81,7 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
     }
     let child
     try {
-      child = spawn(command[0], [...command.slice(1), 'analyze', '--lang', lang, ...target.argv], { cwd: dir, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
+      child = spawn((target.command ?? command)[0], target.command ? [...target.command.slice(1), ...target.argv] : [...command.slice(1), 'analyze', '--lang', lang, ...target.argv], { cwd: dir, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
     } catch (e) {
       finish(false, `Could not start: ${e.message}`)
       return { id: job.id }
@@ -153,5 +159,5 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
     return { removed: n }
   }
 
-  return { start, startFile, stop, remove, clear, job, reports, report, available, running: () => (running ? jobs.get(running) : null) }
+  return { start, startFile, startGraphicsTest, stop, remove, clear, job, reports, report, available, running: () => (running ? jobs.get(running) : null) }
 }

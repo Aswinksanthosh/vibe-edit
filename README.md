@@ -36,6 +36,21 @@ On the phone page, **Choose videos from this phone** picks one or more videos (m
 - Safety: only video file types, the stored name is a random id (the phone's file name is only display text), and the phone refers to a file by its id, never a path.
 - On a computer's browser you can also drag and drop files onto the page.
 
+## Motion graphics (HyperFrames)
+
+Animated titles, name tags, popups and emoji or pictures (a lion, arrows ...) are made with [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0, free): a web page with a timeline, rendered to video on your laptop. Claude can write the animation from a plain description; no video goes through Claude.
+
+**Try it:** on the phone page tap **Run the graphics test**. It renders a 3-second animated title (lion, text, orange pill) three ways into `exports/`:
+1. a normal video with a dark background,
+2. the same on pure green (in CapCut: overlay, then Chroma key, pick the green),
+3. a WebM with a transparent background (some editors, maybe CapCut, may show black instead: that is what the test finds out).
+
+Then **Play** or **Download** them under **Made by the laptop**. The first run downloads a small Chrome and the animation library (a few minutes); after that it takes about a minute.
+
+- Needs Node.js 22.19 or newer (Install.cmd installs it). HyperFrames is pinned to one version, and its usage reporting (telemetry) is switched off for every run.
+- Everything stays on the laptop (`exports/` and `graphics/work/` are ignored by Git). You can also run it by hand: `node graphics/test.mjs`.
+- Tested on Linux (renders, transparent WebM verified); not yet on your Windows laptop.
+
 ## Speed and privacy
 
 - **YouTube links** use the video's own captions when it has them (a second, no speech-to-text). Add `--whisper` to force Whisper. Instagram and TikTok have no public transcript, so Whisper runs on your GPU; the first run of a language downloads its model.

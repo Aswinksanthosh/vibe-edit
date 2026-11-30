@@ -39,3 +39,9 @@ button.wide { width:100%; }
 .file-info { flex:1; padding:10px 12px; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow-wrap:anywhere; }
 .file-info small { display:block; color:var(--dim); }
 .rep-row .analyze { width:auto; flex:none; padding:0 14px; }
+.file-info.plain { background:none; border:0; padding:0; margin-bottom:10px; }
+.card.export .row { margin-top:0; }
+.card.export .row > * { flex:1; }
+a.btn { display:flex; align-items:center; justify-content:center; min-height:44px; padding:10px 14px; background:var(--card); border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; }
+.card.export .row .danger { flex:none; width:48px; }
+video.player { width:100%; max-height:60vh; margin-top:10px; border-radius:10px; background:#000; }

@@ -19,7 +19,9 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createReadStream } from 'node:fs'
 import { isAllowedAddress } from './net.mjs'
+import { rangeOf } from './exports.mjs'
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'web')
 const FILES = {
@@ -87,7 +89,7 @@ function readBody(req) {
   })
 }
 
-export function createApp({ config, auth, vibe, uploads = null, log = () => {} }) {
+export function createApp({ config, auth, vibe, uploads = null, exports = null, log = () => {} }) {
   const files = Object.fromEntries(Object.entries(FILES).map(([p, [f, type]]) => [p, { body: readFileSync(join(WEB, f)), type }]))
   return createServer(async (req, res) => {
     try {
@@ -103,6 +105,32 @@ export function createApp({ config, auth, vibe, uploads = null, log = () => {} }
             name: 'Vibe Edit', short_name: 'Vibe Edit', display: 'standalone', background_color: '#0e1116', theme_color: '#0e1116', start_url: paired ? `/?k=${key}` : '/',
             icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
           }, 'application/manifest+json')
+        }
+        if (url.pathname.startsWith('/export/')) {
+          // Media players cannot send a header, so this one GET route also accepts the pairing key as ?k=
+          if (!exports) return send(res, 404, { error: 'Not available.' })
+          const who = auth.verify(ip, url.searchParams.get('k') ?? '')
+          if (!who.ok) return send(res, who.status, { error: who.error })
+          let name
+          try {
+            name = decodeURIComponent(url.pathname.slice('/export/'.length))
+          } catch {
+            return send(res, 404, { error: 'No such file.' })
+          }
+          const file = exports.pathOf(name)
+          if (!file) return send(res, 404, { error: 'No such file.' })
+          const size = exports.list().find((f) => f.name === name).size
+          const range = rangeOf(req.headers.range, size)
+          const headers = { 'Content-Type': exports.typeOf(name), 'Accept-Ranges': 'bytes', ...HEADERS }
+          if (url.searchParams.get('dl') === '1') headers['Content-Disposition'] = `attachment; filename="${name.replace(/"/g, '')}"`
+          if (range === 'bad') {
+            res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` })
+            return res.end()
+          }
+          const { start, end } = range ?? { start: 0, end: size - 1 }
+          res.writeHead(range ? 206 : 200, { ...headers, 'Content-Length': size ? end - start + 1 : 0, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) })
+          if (!size) return res.end()
+          return createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res)
         }
         const f = files[url.pathname]
         return f ? send(res, 200, f.body, f.type) : send(res, 404, { error: 'Not found.' })
@@ -141,6 +169,18 @@ export function createApp({ config, auth, vibe, uploads = null, log = () => {} }
         case '/api/job': {
           const j = vibe.job(body.id)
           return j ? send(res, 200, j) : send(res, 404, { error: 'Unknown job.' })
+        }
+        case '/api/graphics-test': {
+          const r = vibe.startGraphicsTest()
+          log(r.error ? `graphics test refused: ${r.error}\n` : `graphics test started ${r.id}\n`)
+          return send(res, r.error ? 400 : 200, r)
+        }
+        case '/api/exports/list':
+          return send(res, exports ? 200 : 404, exports ? { files: exports.list() } : { error: 'Not available.' })
+        case '/api/exports/delete': {
+          const ok = Boolean(exports?.remove(body.name))
+          if (ok) log(`export deleted ${body.name}\n`)
+          return send(res, 200, { ok })
         }
         case '/api/upload/start': {
           if (!uploads) return send(res, 404, { error: 'Not available.' })

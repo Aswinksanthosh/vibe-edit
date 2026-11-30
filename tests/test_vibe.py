@@ -46,7 +46,7 @@ def meta(**over):
 class Privacy(unittest.TestCase):
     def test_history_never_goes_to_github(self):
         lines = [l.strip() for l in (Path(__file__).resolve().parent.parent / ".gitignore").read_text().splitlines()]
-        for must in ("out/", "raw/", "cookies.txt"):  # downloaded videos, transcripts, reports and login cookies stay on the laptop
+        for must in ("out/", "raw/", "exports/", "graphics/work/", "cookies.txt"):  # downloaded videos, transcripts, reports and login cookies stay on the laptop
             self.assertIn(must, lines)
 
 

@@ -25,6 +25,10 @@ function Python-Works {
   # The Microsoft Store "python" shortcut exists on every Windows but is not a real Python.
   try { return ((& python -c "import sys; print(sys.version_info[0])" 2>$null) -eq '3') } catch { return $false }
 }
+function Node-Ok {
+  if (-not (Have 'node')) { return $false }
+  try { return ([version](& node -p "process.versions.node" 2>$null) -ge [version]'22.19.0') } catch { return $false }
+}
 function Stop-Edit {
   Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
   Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like '*phone\bin\edit.mjs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -48,7 +52,10 @@ try {
   Write-Host '== vibe-edit setup ==' -ForegroundColor Cyan
   if (-not (Python-Works)) { Write-Host 'Installing Python ...'; Winget-Install 'Python.Python.3.12'; if (-not (Python-Works)) { throw 'Python was installed but this window cannot see it yet. Close this window and run Install.cmd again.' } }
   if (-not (Have 'ffmpeg')) { Write-Host 'Installing ffmpeg ...'; Winget-Install 'Gyan.FFmpeg' }
-  if (-not (Have 'node')) { Write-Host 'Installing Node.js ...'; Winget-Install 'OpenJS.NodeJS.LTS'; if (-not (Have 'node')) { throw 'Node.js was installed but this window cannot see it yet. Close this window and run Install.cmd again.' } }
+  # Node.js 22.19+ (the motion graphics tool, HyperFrames, needs it; the phone page needs 20+).
+  if (-not (Node-Ok)) { Write-Host 'Installing Node.js 22 or newer ...'; Winget-Install 'OpenJS.NodeJS.LTS' }
+  if (-not (Have 'node')) { throw 'Node.js was installed but this window cannot see it yet. Close this window and run Install.cmd again.' }
+  if (-not (Node-Ok)) { Write-Host 'WARNING: Node.js is older than 22.19, so the motion graphics tool will not work yet. Install the newest Node.js LTS from nodejs.org, then run Install.cmd again.' -ForegroundColor Yellow }
   $node = (Get-Command node).Source
 
   Write-Host 'Installing yt-dlp and Whisper (the first run downloads a few hundred MB) ...'
