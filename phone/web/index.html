@@ -21,12 +21,20 @@
   </select>
   <button id="vgo" type="button" class="primary">Analyze</button>
 </div>
+<div id="vrun" class="card" hidden>
+  <progress id="vbar" max="100" value="0"></progress>
+  <p id="vstep"></p>
+  <button id="vstop" type="button" class="danger">Stop</button>
+</div>
 <p id="vstatus" role="status"></p>
 <section id="vresult" class="card" hidden>
   <pre id="vout"></pre>
   <button id="vcopy" type="button">Copy report</button>
 </section>
-<h2>Earlier reports</h2>
+<div class="headrow">
+  <h2>Earlier reports</h2>
+  <button id="vclear" type="button" class="small" hidden>Clear all</button>
+</div>
 <div id="vreports"></div>
 <script src="app.js"></script>
 </body>

@@ -43,6 +43,20 @@ def meta(**over):
     return m
 
 
+class Progress(unittest.TestCase):
+    def test_progress_goes_to_stderr_in_a_fixed_format(self):
+        import contextlib
+        import io
+
+        err, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            vibe.progress(42.9, "Measuring")
+            vibe.progress(250, "x")
+            vibe.progress(-5, "y")
+        self.assertEqual(err.getvalue().splitlines(), ["@@PROGRESS 42 Measuring", "@@PROGRESS 100 x", "@@PROGRESS 0 y"])
+        self.assertEqual(out.getvalue(), "")
+
+
 class Cache(unittest.TestCase):
     def test_failed_transcript_is_redone_but_deliberate_skips_are_kept(self):
         self.assertTrue(vibe.needs_redo("x\nTranscript: not available (transcription failed: boom)\n"))

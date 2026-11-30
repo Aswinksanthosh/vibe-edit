@@ -20,3 +20,13 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; font:.85rem/1.45 ui-monospac
 .offscreen { position:fixed; left:-9999px; top:0; opacity:0; }
 .rep { display:block; width:100%; text-align:left; margin-bottom:8px; overflow-wrap:anywhere; }
 .rep small { display:block; color:var(--dim); }
+button.danger { background:#3a1517; border-color:var(--bad); color:#ffb4b0; }
+button.small { min-height:36px; padding:6px 12px; font-size:.9rem; }
+.headrow { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:22px; }
+.headrow h2 { margin:0; }
+progress { width:100%; height:14px; accent-color:var(--accent); }
+#vstep { margin:8px 0 10px; color:var(--text); overflow-wrap:anywhere; }
+.rep-row { display:flex; gap:8px; margin-bottom:8px; align-items:stretch; }
+.rep-row .rep { flex:1; margin:0; }
+.rep-row .del { width:48px; flex:none; color:#ffb4b0; border-color:#4a2024; }
+#vrun { margin-top:12px; }

@@ -11,9 +11,9 @@ async function api(path, body = {}) {
   return data
 }
 
-'use strict'
 const vstatus = $('vstatus')
 let polling = false
+let currentJob = ''
 
 function vSay(text, bad = false) {
   vstatus.textContent = text
@@ -33,9 +33,19 @@ function when(ms) {
   return m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`
 }
 
+function setRunning(on) {
+  $('vrun').hidden = !on
+  $('vgo').disabled = on
+  $('vurl').disabled = on
+  $('vlang').disabled = on
+  $('vstop').disabled = false
+  if (!on) currentJob = ''
+}
+
 function paintReports(list) {
   const box = $('vreports')
   box.replaceChildren()
+  $('vclear').hidden = list.length === 0
   if (!list.length) {
     const p = document.createElement('p')
     p.className = 'hint'
@@ -43,21 +53,39 @@ function paintReports(list) {
     box.append(p)
   }
   for (const r of list) {
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.className = 'rep'
-    b.append(document.createTextNode(r.title))
+    const row = document.createElement('div')
+    row.className = 'rep-row'
+    const open = document.createElement('button')
+    open.type = 'button'
+    open.className = 'rep'
+    open.append(document.createTextNode(r.title))
     const small = document.createElement('small')
     small.textContent = when(r.at)
-    b.append(small)
-    b.addEventListener('click', async () => {
+    open.append(small)
+    open.addEventListener('click', async () => {
       try {
         showReport((await api('/api/report', { id: r.id })).report)
       } catch (err) {
         vSay(err.message, true)
       }
     })
-    box.append(b)
+    const del = document.createElement('button')
+    del.type = 'button'
+    del.className = 'del'
+    del.textContent = '✕'
+    del.setAttribute('aria-label', `Delete report ${r.title}`)
+    del.addEventListener('click', async () => {
+      if (!confirm(`Delete this report?\n${r.title}`)) return
+      try {
+        await api('/api/delete', { id: r.id })
+        $('vresult').hidden = true
+        paintReports((await api('/api/state')).reports)
+      } catch (err) {
+        vSay(err.message, true)
+      }
+    })
+    row.append(open, del)
+    box.append(row)
   }
 }
 
@@ -75,27 +103,30 @@ async function vLoad() {
 async function follow(id) {
   if (polling) return
   polling = true
-  $('vgo').disabled = true
+  currentJob = id
+  setRunning(true)
   try {
     for (;;) {
       const j = await api('/api/job', { id })
       if (j.status === 'running') {
-        vSay(`Working... ${j.seconds}s  ${j.progress}`)
-        await new Promise((r) => setTimeout(r, 2500))
+        $('vbar').value = j.percent
+        $('vstep').textContent = `${j.progress}${j.percent ? ` · ${j.percent}%` : ''} · ${j.seconds}s`
+        vSay('')
+        await new Promise((r) => setTimeout(r, 1500))
         continue
       }
       if (j.status === 'done') {
         vSay('Done.')
         showReport(j.report)
         paintReports((await api('/api/state')).reports)
-      } else vSay(j.error || 'Failed.', true)
+      } else vSay(j.status === 'stopped' ? 'Stopped.' : j.error || 'Failed.', j.status !== 'stopped')
       break
     }
   } catch (err) {
-    vSay(`${err.message} (the laptop may still be working: reopen this tab in a minute)`, true)
+    vSay(`${err.message} (the laptop may still be working: reopen this page in a minute)`, true)
   }
   polling = false
-  $('vgo').disabled = false
+  setRunning(false)
 }
 
 async function copyText(text) {
@@ -129,7 +160,30 @@ $('vgo').addEventListener('click', async () => {
   vSay('Sending to the laptop...')
   try {
     const r = await api('/api/analyze', { url, lang: $('vlang').value })
+    $('vbar').value = 0
+    $('vstep').textContent = 'Starting'
     follow(r.id)
+  } catch (err) {
+    vSay(err.message, true)
+  }
+})
+$('vstop').addEventListener('click', async () => {
+  $('vstop').disabled = true
+  $('vstep').textContent = 'Stopping...'
+  try {
+    await api('/api/stop', { id: currentJob })
+  } catch (err) {
+    vSay(err.message, true)
+    $('vstop').disabled = false
+  }
+})
+$('vclear').addEventListener('click', async () => {
+  if (!confirm('Delete ALL earlier reports, with their downloaded videos and transcripts?')) return
+  try {
+    const r = await api('/api/clear')
+    vSay(`Deleted ${r.removed} report${r.removed === 1 ? '' : 's'}.`)
+    $('vresult').hidden = true
+    paintReports((await api('/api/state')).reports)
   } catch (err) {
     vSay(err.message, true)
   }

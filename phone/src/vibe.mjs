@@ -6,7 +6,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const DEFAULT_HOSTS = ['instagram.com', 'youtube.com', 'youtu.be', 'tiktok.com', 'facebook.com', 'fb.watch', 'x.com', 'twitter.com', 'vimeo.com', 'reddit.com']
@@ -28,7 +28,12 @@ export function checkUrl(raw, hosts = DEFAULT_HOSTS) {
   return { url: u.href }
 }
 
-const lastLine = (chunk) => String(chunk).split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean).pop()?.slice(0, 120)
+const PROGRESS = /^@@PROGRESS (\d{1,3}) (.*)$/
+
+/** Splits stderr text into lines (also on carriage returns, which progress bars use). Only @@PROGRESS lines drive the bar. */
+function eachLine(chunk, fn) {
+  for (const line of String(chunk).split(/[\r\n]+/)) if (line.trim()) fn(line.trim())
+}
 
 /** `command` is the program and its leading arguments, e.g. [python.exe, vibe.py]. `dir` is the vibe-edit folder. */
 export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20 * 60_000, now = Date.now }) {
@@ -44,7 +49,7 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
     if (!LANGS.includes(lang)) return { error: 'Unknown language.' }
     if (!available()) return { error: 'vibe-edit was not found next to the other projects. Clone it into the same folder and run its Install.cmd.' }
     if (running) return { error: 'Another video is being analysed. Wait for it to finish.', busy: running }
-    const job = { id: randomBytes(6).toString('hex'), url: c.url, status: 'running', started: now(), progress: 'starting ...', report: '', error: '' }
+    const job = { id: randomBytes(6).toString('hex'), url: c.url, status: 'running', started: now(), progress: 'Starting', percent: 0, report: '', error: '' }
     jobs.set(job.id, job)
     while (jobs.size > 20) jobs.delete(jobs.keys().next().value)
     running = job.id
@@ -52,9 +57,9 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
     let stderr = ''
     const finish = (ok, text) => {
       if (job.status !== 'running') return
-      job.status = ok ? 'done' : 'error'
+      job.status = job.stopped ? 'stopped' : ok ? 'done' : 'error'
       if (ok) job.report = stdout
-      else job.error = text
+      else job.error = job.stopped ? 'Stopped.' : text
       running = null
       clearTimeout(timer)
     }
@@ -72,17 +77,37 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
     timer.unref?.()
     child.stdout.on('data', (d) => (stdout += d))
     child.stderr.on('data', (d) => {
-      stderr = (stderr + d).slice(-3000)
-      job.progress = lastLine(d) || job.progress
+      eachLine(d, (line) => {
+        const m = PROGRESS.exec(line)
+        if (m) {
+          job.percent = Math.min(100, Number(m[1]))
+          job.progress = m[2].slice(0, 120)
+        } else stderr = `${stderr}${line}\n`.slice(-3000) // everything else is kept only to explain a failure
+      })
     })
+    job.child = child
     child.on('error', (e) => finish(false, `Could not start: ${e.message}. Run vibe-edit's Install.cmd first.`))
-    child.on('close', (code) => finish(code === 0 && stdout.trim().length > 0, (stderr.split(/\r?\n/).filter(Boolean).slice(-4).join('\n') || `Stopped with code ${code}.`).slice(0, 600)))
+    child.on('close', (code) => finish(code === 0 && stdout.trim().length > 0 && !job.stopped, (stderr.split(/\r?\n/).filter(Boolean).slice(-4).join('\n') || `Stopped with code ${code}.`).slice(0, 600)))
     return { id: job.id }
+  }
+
+  /** Stops the running video (and the programs it started: yt-dlp, ffmpeg). */
+  function stop(id) {
+    const j = jobs.get(String(id))
+    if (!j || j.status !== 'running' || !j.child) return false
+    j.stopped = true
+    try {
+      if (process.platform === 'win32') spawn('taskkill', ['/pid', String(j.child.pid), '/t', '/f'], { windowsHide: true }).on('error', () => {})
+      else j.child.kill('SIGKILL')
+    } catch {
+      // already gone
+    }
+    return true
   }
 
   const job = (id) => {
     const j = jobs.get(String(id))
-    return j ? { id: j.id, url: j.url, status: j.status, seconds: Math.round((now() - j.started) / 1000), progress: j.progress, report: j.report, error: j.error } : null
+    return j ? { id: j.id, url: j.url, status: j.status, seconds: Math.round((now() - j.started) / 1000), progress: j.progress, percent: j.percent, report: j.report, error: j.error } : null
   }
 
   function reports() {
@@ -104,5 +129,19 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
 
   const report = (id) => (REPORT_ID.test(String(id)) && existsSync(join(out(), String(id), 'report.md')) ? readFileSync(join(out(), String(id), 'report.md'), 'utf8') : null)
 
-  return { start, job, reports, report, available, running: () => (running ? jobs.get(running) : null) }
+  /** Deletes one saved report (its whole folder: video, transcript, numbers). */
+  function remove(id) {
+    if (!REPORT_ID.test(String(id)) || !existsSync(join(out(), String(id)))) return false
+    rmSync(join(out(), String(id)), { recursive: true, force: true })
+    return true
+  }
+
+  function clear() {
+    if (running) return { error: 'A video is being analysed. Stop it or wait first.' }
+    let n = 0
+    for (const r of reports()) if (remove(r.id)) n++
+    return { removed: n }
+  }
+
+  return { start, stop, remove, clear, job, reports, report, available, running: () => (running ? jobs.get(running) : null) }
 }

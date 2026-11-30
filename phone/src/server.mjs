@@ -7,6 +7,9 @@
  *   POST /api/analyze { url, lang }  start analysing a link (one at a time)
  *   POST /api/job     { id }         progress / result of a job
  *   POST /api/report  { id }         an earlier report
+ *   POST /api/stop    { id }         stop the running video
+ *   POST /api/delete  { id }         delete one earlier report
+ *   POST /api/clear                  delete all earlier reports
  */
 
 import { readFileSync } from 'node:fs'
@@ -98,6 +101,16 @@ export function createApp({ config, auth, vibe, log = () => {} }) {
         case '/api/job': {
           const j = vibe.job(body.id)
           return j ? send(res, 200, j) : send(res, 404, { error: 'Unknown job.' })
+        }
+        case '/api/stop':
+          log('stop requested\n')
+          return send(res, 200, { ok: vibe.stop(body.id) })
+        case '/api/delete':
+          return send(res, 200, { ok: vibe.remove(body.id) })
+        case '/api/clear': {
+          const r = vibe.clear()
+          log(r.error ? 'clear refused\n' : `cleared ${r.removed} reports\n`)
+          return send(res, r.error ? 409 : 200, r)
         }
         case '/api/report': {
           const text = vibe.report(body.id)

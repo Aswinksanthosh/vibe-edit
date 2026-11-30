@@ -31,6 +31,11 @@ def log(*a) -> None:
     print(*a, file=sys.stderr, flush=True)
 
 
+def progress(percent: float, label: str) -> None:
+    """A machine-readable progress line on stderr (the phone page turns it into a bar). Stdout stays the report only."""
+    print(f"@@PROGRESS {max(0, min(100, int(percent)))} {label}", file=sys.stderr, flush=True)
+
+
 def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if check and p.returncode != 0:
@@ -161,7 +166,7 @@ def load_audio(video: Path):
     return np.frombuffer(p.stdout, dtype=np.float32)
 
 
-def transcribe(video: Path, lang: str, model_name: str) -> tuple[dict | None, str | None]:
+def transcribe(video: Path, lang: str, model_name: str, duration: float = 0.0) -> tuple[dict | None, str | None]:
     _add_nvidia_dlls()
     try:
         from faster_whisper import WhisperModel  # type: ignore
@@ -179,10 +184,13 @@ def transcribe(video: Path, lang: str, model_name: str) -> tuple[dict | None, st
                 if ctranslate2.get_cuda_device_count() == 0:
                     continue
             log(f"transcribing with {model_name} on {device} ...")
+            progress(45, "Loading the speech model (the first time it downloads, a few minutes)")
             model = WhisperModel(model_name, device=device, compute_type=ctype)
             segs, info = model.transcribe(audio, language=None if lang == "auto" else lang, word_timestamps=True, vad_filter=True)
             segments, words = [], []
             for s in segs:
+                if duration > 0:
+                    progress(55 + 40 * min(1.0, s.end / duration), "Transcribing the speech")
                 text = s.text.strip()
                 if text:
                     segments.append({"start": round(s.start, 2), "end": round(s.end, 2), "text": text})
@@ -337,12 +345,14 @@ def cmd_analyze(a: argparse.Namespace) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     try:
         if is_url:
+            progress(5, "Downloading the video")
             video, info = download(src, folder, a.cookies, a.cookies_from_browser)
             meta = meta_from_info(info, src)
         else:
             video = Path(src).expanduser().resolve()
             meta = meta_from_info({"title": video.stem}, str(video))
         log("measuring ...")
+        progress(30, "Measuring cuts, silence and loudness")
         meta.update(probe(video))
         meta["cuts"] = measure_cuts(video)
         meta["silence_gaps"], meta["loudness"] = measure_audio(video, meta["duration"]) if meta["has_audio"] else ([], None)
@@ -350,7 +360,7 @@ def cmd_analyze(a: argparse.Namespace) -> int:
         if meta["has_audio"] and not a.no_transcript:
             lang = a.lang
             model = a.model or ("small" if lang == "en" else "large-v3")
-            meta["transcript"], meta["transcript_note"] = transcribe(video, lang, model)
+            meta["transcript"], meta["transcript_note"] = transcribe(video, lang, model, meta["duration"])
         elif a.no_transcript:
             meta["transcript_note"] = "skipped with --no-transcript"
         meta["frames"] = None
@@ -367,6 +377,7 @@ def cmd_analyze(a: argparse.Namespace) -> int:
         (folder / "transcript.txt").write_text("\n".join(f"[{clock(s['start'])}] {s['text']}" for s in tr["segments"]), encoding="utf-8")
     numbers = {k: v for k, v in meta.items() if k not in ("transcript", "transcript_note")}
     (folder / "analysis.json").write_text(json.dumps(numbers, ensure_ascii=False, indent=1), encoding="utf-8")
+    progress(98, "Writing the report")
     text = build_report(meta)
     report.write_text(text, encoding="utf-8")
     sys.stdout.write(text)

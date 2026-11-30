@@ -18,8 +18,8 @@ You get: title, uploader, views, length, cuts per minute, silence, loudness, spe
 Install.cmd also starts a small **Vibe Edit** page on the laptop (reachable only through Tailscale) and ends with a **QR code**. Scan it with the phone (Tailscale app signed in), then **Add to Home screen** (orange icon).
 
 1. Paste a reel / YouTube / TikTok link, choose English or Malayalam, tap **Analyze**.
-2. The laptop does the work (the first run downloads the speech model, a few minutes). You can close the page and come back.
-3. The report appears; **Copy report** puts it on the clipboard for a Claude chat. Earlier reports are listed below.
+2. The laptop does the work. A **progress bar** shows the step (downloading, measuring, transcribing) and a **Stop** button ends it. You can close the page and come back; it keeps going. The first run of each language downloads a speech model (English about 0.5 GB, Malayalam about 3 GB), which is why it can sit at "Loading the speech model" for minutes.
+3. The report appears; **Copy report** puts it on the clipboard for a Claude chat. Earlier reports are listed below: tap one to open it, **✕** deletes one (with its downloaded video), **Clear all** deletes everything.
 
 Only `http(s)` links to known video sites are accepted (never a file path or a home-network address), one video at a time. More phones: **Pair-Phone.cmd**. Remove the phone page: **Uninstall.cmd**. Sites and port: `%USERPROFILE%\.vibeedit\config.json` (`port`, `allow`, `videoHosts`). Log: `%USERPROFILE%\.vibeedit\edit.log`.
 

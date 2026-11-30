@@ -42,8 +42,12 @@ before(async () => {
   fake = join(base, 'fake-vibe.mjs')
   writeFileSync(fake, `const a = process.argv.slice(2)
 if (a[4].includes('fail')) { console.error('login required'); process.exit(1) }
-console.error('measuring ...')
+if (a[4].includes('slow')) { console.error('@@PROGRESS 10 Downloading the video'); setTimeout(() => {}, 30000) } else {
+console.error('/usr/lib/x.py:1: UserWarning: noise\\n  warnings.warn(message)')
+console.error('@@PROGRESS 40 Measuring')
+setTimeout(() => console.error('@@PROGRESS 70 Transcribing the speech\\r\\n\\r  4%|### |'), 150)
 setTimeout(() => console.log('# Fake report\\nargs: ' + JSON.stringify(a)), 400)
+}
 `)
   auth = createAuth({ file: join(base, 'phones.json') })
   key = auth.add('t').key
@@ -72,7 +76,9 @@ describe('phone api', () => {
     await wait(150)
     const mid = await (await call('/api/job', { id })).json()
     assert.equal(mid.status, 'running')
-    assert.match(mid.progress, /measuring/)
+    assert.match(mid.progress, /Measuring|Transcribing/)
+    assert.ok(mid.percent >= 40 && mid.percent <= 70)
+    assert.doesNotMatch(mid.progress, /warn/)
     assert.equal((await call('/api/analyze', { url: 'https://youtu.be/second' })).status, 400, 'one at a time')
     const done = await finished(id)
     assert.equal(done.status, 'done')
@@ -92,6 +98,36 @@ describe('phone api', () => {
   test('needs a paired phone', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/vibe/state`, { method: 'POST', body: '{}' })
     assert.equal(res.status, 401)
+  })
+})
+
+describe('stop, delete, clear', () => {
+  test('stop ends a running video', async () => {
+    const { id } = await (await call('/api/analyze', { url: 'https://www.instagram.com/reel/slow/' })).json()
+    await wait(300)
+    assert.equal((await call('/api/clear')).status, 409, 'cannot clear while one runs')
+    assert.equal((await (await call('/api/stop', { id })).json()).ok, true)
+    const j = await finished(id)
+    assert.equal(j.status, 'stopped')
+    assert.equal((await (await call('/api/stop', { id })).json()).ok, false)
+    assert.equal((await (await call('/api/state')).json()).running, null)
+  })
+  test('delete removes one report and only by an 8-character id', async () => {
+    mkdirSync(join(dir, 'out', 'deadbeef'), { recursive: true })
+    writeFileSync(join(dir, 'out', 'deadbeef', 'report.md'), '# Temp\n')
+    assert.ok((await (await call('/api/state')).json()).reports.some((r) => r.id === 'deadbeef'))
+    for (const id of ['../out', '..hidden', 'zzzzzzzz', '', 'deadbeef/../abcdef12']) assert.equal((await (await call('/api/delete', { id })).json()).ok, false, id)
+    assert.equal((await (await call('/api/delete', { id: 'deadbeef' })).json()).ok, true)
+    assert.ok(!(await (await call('/api/state')).json()).reports.some((r) => r.id === 'deadbeef'))
+    assert.equal((await (await call('/api/delete', { id: 'deadbeef' })).json()).ok, false)
+  })
+  test('clear removes every report', async () => {
+    const r = await (await call('/api/clear')).json()
+    assert.ok(r.removed >= 1)
+    assert.deepEqual((await (await call('/api/state')).json()).reports, [])
+  })
+  test('need a paired phone', async () => {
+    for (const path of ['/api/stop', '/api/delete', '/api/clear']) assert.equal((await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', body: '{}' })).status, 401, path)
   })
 })
 
