@@ -9,6 +9,8 @@ import { appendLog } from '../src/fsutil.mjs'
 import { dataPaths } from '../src/paths.mjs'
 import { createApp } from '../src/server.mjs'
 import { createExports } from '../src/exports.mjs'
+import { createLibrary, defaultFolders } from '../src/library.mjs'
+import { createProjects } from '../src/projects.mjs'
 import { createUploads } from '../src/uploads.mjs'
 import { DEFAULT_HOSTS, createVibe } from '../src/vibe.mjs'
 
@@ -19,10 +21,13 @@ const log = (line) => appendLog(paths.log, `${new Date().toISOString()} ${line}`
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..') // the vibe-edit folder (vibe.py lives here)
 const python = process.platform === 'win32' ? join(projectDir, '.venv', 'Scripts', 'python.exe') : 'python3'
 const vibe = createVibe({ dir: projectDir, command: [python, join(projectDir, 'vibe.py')], graphics: [process.execPath, join(projectDir, 'graphics', 'test.mjs')], hosts: config.videoHosts.length ? config.videoHosts : DEFAULT_HOSTS })
-const uploads = createUploads({ dir: config.uploadDir || join(projectDir, 'raw'), maxBytes: config.maxUploadMB * 1024 * 1024 })
+const uploadDir = config.uploadDir || join(projectDir, 'raw')
+const uploads = createUploads({ dir: uploadDir, maxBytes: config.maxUploadMB * 1024 * 1024 })
+const projects = createProjects({ file: join(uploadDir, 'projects.json') })
+const library = createLibrary({ folders: config.videoFolders.length ? config.videoFolders : defaultFolders() })
 uploads.cleanup()
 const exports = createExports({ dir: join(projectDir, 'exports') })
-const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, exports, log })
+const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, exports, projects, library, log })
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') process.exit(0)
   log(`server error: ${err.message}\n`)

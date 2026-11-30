@@ -12,15 +12,12 @@
 </head>
 <body>
 <h1>Vibe Edit</h1>
-<p class="hint">Paste a link from Instagram, YouTube, TikTok ... The laptop reads the video and sends back a short report.</p>
-<input id="vurl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the video link here">
-<div class="row">
-  <select id="vlang" aria-label="Spoken language">
-    <option value="en">English</option>
-    <option value="ml">Malayalam (slower)</option>
-  </select>
-  <button id="vgo" type="button" class="primary">Analyze</button>
-</div>
+<nav class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="projects" aria-selected="true">Projects</button>
+  <button type="button" role="tab" data-tab="links" aria-selected="false">Links</button>
+  <button type="button" role="tab" data-tab="graphics" aria-selected="false">Graphics</button>
+</nav>
+
 <div id="vrun" class="card" hidden>
   <progress id="vbar" max="100" value="0"></progress>
   <p id="vstep"></p>
@@ -31,24 +28,103 @@
   <pre id="vout"></pre>
   <button id="vcopy" type="button">Copy report</button>
 </section>
-<h2 class="sect">Your videos</h2>
-<div id="vdrop" class="drop">
-  <input id="vfile" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.3gp,.avi" multiple hidden>
-  <button id="vpick" type="button" class="primary wide">Choose videos from this phone</button>
-  <p class="hint small-hint">They are copied to your laptop only, never to GitHub. Keep this page open and the screen on while they upload; if the connection drops it carries on from where it stopped. On a computer you can drop files here too.</p>
+
+<div id="tab-projects">
+  <div id="p-home">
+    <button id="pnew" type="button" class="primary wide">Create project</button>
+    <form id="pform" class="card" hidden>
+      <input id="pname" type="text" maxlength="60" autocomplete="off" placeholder="Project name">
+      <select id="pformat" aria-label="Video shape">
+        <option value="vertical">Vertical 9:16 (Reels, Shorts)</option>
+        <option value="horizontal">Horizontal 16:9 (YouTube)</option>
+        <option value="square">Square 1:1</option>
+      </select>
+      <div class="row">
+        <button type="submit" class="primary">Create</button>
+        <button type="button" id="pcancel">Cancel</button>
+      </div>
+    </form>
+    <div id="plist"></div>
+  </div>
+
+  <div id="p-project" hidden>
+    <button id="pback" type="button" class="small">&larr; Projects</button>
+    <h2 id="ptitle" class="proj-title"></h2>
+    <div id="pactions" class="row">
+      <button id="padd" type="button" class="primary">Add video</button>
+      <button id="psel" type="button">Select</button>
+    </div>
+
+    <div id="pbar" class="selbar" hidden>
+      <div class="selcount">
+        <span id="pcount">0 selected</span>
+        <span><button id="pall" type="button" class="small">All</button> <button id="pcancelsel" type="button" class="small">Cancel</button></span>
+      </div>
+      <div class="row">
+        <select id="alang" aria-label="Spoken language">
+          <option value="en">English</option>
+          <option value="ml">Malayalam (slower)</option>
+        </select>
+        <button id="panalyze" type="button" class="primary">Analyze</button>
+      </div>
+      <div class="row">
+        <select id="pmove" aria-label="Move to"></select>
+        <button id="pmovego" type="button">Move</button>
+      </div>
+      <button id="pdelete" type="button" class="danger wide">Delete</button>
+    </div>
+
+    <div id="padd-panel" class="card" hidden>
+      <button id="pphone" type="button" class="primary wide">Add a video from phone</button>
+      <h3>Videos on the laptop</h3>
+      <p id="plibinfo" class="hint small-hint"></p>
+      <input id="plibsearch" type="search" autocomplete="off" placeholder="Search by name">
+      <div id="plib"></div>
+      <div class="row">
+        <button id="plibadd" type="button" class="primary" disabled>Add selected</button>
+        <button id="plibclose" type="button">Close</button>
+      </div>
+    </div>
+
+    <div id="vup"></div>
+    <div id="pclips"></div>
+    <div id="pfoot" class="row">
+      <button id="prename" type="button" class="small">Rename project</button>
+      <button id="pdelproj" type="button" class="danger small">Delete project</button>
+    </div>
+  </div>
 </div>
-<div id="vup"></div>
-<div id="vfiles"></div>
-<h2 class="sect">Motion graphics</h2>
-<button id="gtest" type="button" class="wide">Run the graphics test</button>
-<p class="hint small-hint">Makes a 3-second animated title (a lion, text and an orange pill) three ways, so you can try them in CapCut. The first time it downloads a small Chrome and an animation library: a few minutes.</p>
-<h2 class="sect">Made by the laptop</h2>
-<div id="vexports"></div>
-<div class="headrow">
-  <h2>Earlier reports</h2>
-  <button id="vclear" type="button" class="small" hidden>Clear all</button>
+
+<div id="tab-links" hidden>
+  <p class="hint">Paste a link from Instagram, YouTube, TikTok ... The laptop reads the video and sends back a short report.</p>
+  <input id="vurl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the video link here">
+  <div class="row">
+    <select id="vlang" aria-label="Spoken language">
+      <option value="en">English</option>
+      <option value="ml">Malayalam (slower)</option>
+    </select>
+    <button id="vgo" type="button" class="primary">Analyze</button>
+  </div>
+  <div class="headrow">
+    <h2>Earlier reports</h2>
+    <button id="vclear" type="button" class="small" hidden>Clear all</button>
+  </div>
+  <div id="vreports"></div>
 </div>
-<div id="vreports"></div>
+
+<div id="tab-graphics" hidden>
+  <h2 class="sect">Motion graphics</h2>
+  <button id="gtest" type="button" class="wide">Run the graphics test</button>
+  <p class="hint small-hint">Makes a 3-second animated title (a lion, text and an orange pill) three ways, so you can try them in CapCut. The first time it downloads a small Chrome and an animation library: a few minutes.</p>
+  <h2 class="sect">Made by the laptop</h2>
+  <div id="vexports"></div>
+</div>
+
+<input id="vfile" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.3gp,.avi" multiple hidden>
 <script src="app.js"></script>
+<script src="upload.js"></script>
+<script src="links.js"></script>
+<script src="graphics.js"></script>
+<script src="projects.js"></script>
 </body>
 </html>

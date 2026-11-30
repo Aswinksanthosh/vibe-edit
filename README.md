@@ -25,6 +25,17 @@ Only `http(s)` links to known video sites are accepted (never a file path or a h
 
 After a Pull from the Vibe Hub page, use **Services > Restart** on **Vibe Edit** so the phone page runs the new code.
 
+## Projects
+
+The **Projects** tab is the home of the page. Nothing is analysed automatically.
+
+1. **Create project**: a name, and the shape (vertical 9:16, horizontal 16:9 or square), chosen each time.
+2. Open the project, tap **Add video**: it lists the videos already on the laptop (Downloads, Videos, Desktop, Pictures; add more folders with `videoFolders` in the settings), with a search box. Tick some and tap **Add**. The originals are linked (no extra disk space) or copied, and are **never changed or deleted**. The button **Add a video from phone** on the same panel uploads from your gallery.
+3. **Select** shows tick boxes and a bar on top: **Analyze** (one after another, English or Malayalam), **Move** to another project or Unsorted, **Delete**. The reports for analysed videos are under Links, Earlier reports.
+4. Videos uploaded before projects existed show as **Unsorted videos**: select them and Move them into a project. Deleting a project keeps its videos as Unsorted. **Rename project** and **Delete project** are at the bottom.
+
+Projects are just labels (in `raw/projects.json` and on each video); no file moves when you move a video. Everything stays in the git-ignored `raw/` folder.
+
 ## Upload videos from your phone
 
 On the phone page, **Choose videos from this phone** picks one or more videos (mp4, mov, m4v, mkv, webm, 3gp, avi) from your gallery and copies them to the laptop, with a progress bar per video.

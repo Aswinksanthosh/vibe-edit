@@ -6,8 +6,8 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs'
-import { appendFile } from 'node:fs/promises'
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs'
+import { appendFile, copyFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 
 export const EXTS = ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.3gp', '.avi']
@@ -33,7 +33,7 @@ const defaultFree = (dir) => {
   }
 }
 
-export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, now = Date.now, freeBytes = defaultFree }) {
+export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, now = Date.now, freeBytes = defaultFree, link = linkSync }) {
   const busy = new Set()
   mkdirSync(dir, { recursive: true })
   const metaFile = (id) => join(dir, `${id}.json`)
@@ -50,17 +50,17 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
   const write = (m) => writeFileSync(metaFile(m.id), JSON.stringify(m))
   const all = () => readdirSync(dir).filter((f) => /^[0-9a-f]{12}\.json$/.test(f)).map((f) => read(f.slice(0, 12))).filter(Boolean)
 
-  function start(name, size) {
+  function start(name, size, project = '') {
     const { stem, ext } = cleanName(name)
     if (!EXTS.includes(ext)) return { error: `Only these video types: ${EXTS.join(' ')}.` }
     const n = Number(size)
     if (!Number.isSafeInteger(n) || n <= 0) return { error: 'The file looks empty.' }
     if (n > maxBytes) return { error: `That file is bigger than the limit (${Math.round(maxBytes / 1024 ** 3)} GB).` }
-    const same = all().find((m) => m.status === 'partial' && m.name === `${stem}${ext}` && m.size === n)
+    const same = all().find((m) => m.status === 'partial' && m.name === `${stem}${ext}` && m.size === n && (m.project ?? '') === project)
     if (same) return { id: same.id, received: same.received, chunk, resumed: true }
     if (freeBytes(dir) < n * 1.05) return { error: 'Not enough free space on the laptop for that file.' }
     if (all().filter((m) => m.status === 'partial').length >= 5) return { error: 'Too many unfinished uploads. Delete some first.' }
-    const m = { id: randomBytes(6).toString('hex'), name: `${stem}${ext}`, stem, ext, size: n, received: 0, status: 'partial', created: now() }
+    const m = { id: randomBytes(6).toString('hex'), name: `${stem}${ext}`, stem, ext, size: n, received: 0, status: 'partial', created: now(), project, source: 'phone' }
     writeFileSync(partFile(m.id), '')
     write(m)
     return { id: m.id, received: 0, chunk }
@@ -92,7 +92,7 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
     const m = read(id)
     return m ? { id: m.id, name: m.name, size: m.size, received: m.received, status: m.status } : null
   }
-  const list = () => all().sort((a, b) => b.created - a.created).map((m) => ({ id: m.id, name: m.name, size: m.size, received: m.received, status: m.status, at: m.created }))
+  const list = (project) => all().filter((m) => project === undefined || (m.project ?? '') === project).sort((a, b) => b.created - a.created).map((m) => ({ id: m.id, name: m.name, size: m.size, received: m.received, status: m.status, at: m.created, project: m.project ?? '', source: m.source ?? 'phone' }))
   const pathOf = (id) => {
     const m = read(id)
     return m && m.status === 'done' && existsSync(finalFile(m)) ? finalFile(m) : null
@@ -108,10 +108,54 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
     return true
   }
 
+  /** Moves videos to another project ('' = Unsorted). Only a label changes; no file moves. */
+  function assign(ids, project) {
+    let n = 0
+    for (const id of ids) {
+      const m = read(id)
+      if (m) {
+        m.project = project
+        write(m)
+        n++
+      }
+    }
+    return n
+  }
+
+  const removeMany = (ids) => ids.filter((id) => remove(id)).length
+
+  /** Adds a video that is already on the laptop. It is linked (no extra disk space) or, if that is not possible, copied.
+   *  The original is never touched: deleting the project's video later removes only this link/copy. */
+  async function addFromLaptop(src, name, project) {
+    const { stem, ext } = cleanName(name)
+    if (!EXTS.includes(ext)) return { error: 'Not a video type.' }
+    let size
+    try {
+      size = statSync(src).size
+    } catch {
+      return { error: 'That file is gone.' }
+    }
+    if (size <= 0 || size > maxBytes) return { error: size <= 0 ? 'The file is empty.' : `That file is bigger than the limit (${Math.round(maxBytes / 1024 ** 3)} GB).` }
+    const m = { id: randomBytes(6).toString('hex'), name: `${stem}${ext}`, stem, ext, size, received: size, status: 'done', created: now(), project, source: 'laptop' }
+    try {
+      link(src, finalFile(m))
+    } catch {
+      if (freeBytes(dir) < size * 1.05) return { error: 'Not enough free space on the laptop to copy that file.' }
+      try {
+        await copyFile(src, finalFile(m))
+      } catch (e) {
+        rmSync(finalFile(m), { force: true })
+        return { error: `Could not copy: ${String(e.message).slice(0, 120)}` }
+      }
+    }
+    write(m)
+    return { id: m.id }
+  }
+
   /** Unfinished uploads nobody continued for a week are removed. */
   function cleanup() {
     for (const m of all()) if (m.status === 'partial' && now() - m.created > STALE_MS) remove(m.id)
   }
 
-  return { start, put, status, list, pathOf, titleOf, remove, cleanup, bytesOnDisk: (id) => (existsSync(partFile(id)) ? statSync(partFile(id)).size : 0) }
+  return { start, put, status, list, pathOf, titleOf, remove, removeMany, assign, addFromLaptop, cleanup, bytesOnDisk: (id) => (existsSync(partFile(id)) ? statSync(partFile(id)).size : 0) }
 }

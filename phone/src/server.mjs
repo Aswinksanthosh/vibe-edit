@@ -15,23 +15,29 @@
  *   POST /api/clear                  delete all earlier reports
  */
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { dirname, join } from 'node:path'
+import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createReadStream } from 'node:fs'
 import { isAllowedAddress } from './net.mjs'
 import { rangeOf } from './exports.mjs'
+import { FORMATS } from './projects.mjs'
+
+const ID12 = /^[0-9a-f]{12}$/
+const ids12 = (v, max) => Array.isArray(v) && v.length > 0 && v.length <= max && v.every((x) => typeof x === 'string' && ID12.test(x))
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'web')
-const FILES = {
-  '/': ['index.html', 'text/html; charset=utf-8'],
-  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
-  '/app.css': ['app.css', 'text/css; charset=utf-8'],
-  '/icon.svg': ['icon.svg', 'image/svg+xml'],
-  '/icon-192.png': ['icon-192.png', 'image/png'],
-  '/icon-512.png': ['icon-512.png', 'image/png'],
-  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' }
+/** Every page file is served by its exact name, taken from the folder at startup (so a new script cannot be forgotten, and no other path works). */
+function pageFiles() {
+  const out = {}
+  for (const name of readdirSync(WEB)) {
+    const type = TYPES[extname(name).toLowerCase()]
+    if (!type || !/^[\w.-]+$/.test(name)) continue
+    out[name === 'index.html' ? '/' : `/${name}`] = { body: readFileSync(join(WEB, name)), type }
+  }
+  return out
 }
 const HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
@@ -89,8 +95,8 @@ function readBody(req) {
   })
 }
 
-export function createApp({ config, auth, vibe, uploads = null, exports = null, log = () => {} }) {
-  const files = Object.fromEntries(Object.entries(FILES).map(([p, [f, type]]) => [p, { body: readFileSync(join(WEB, f)), type }]))
+export function createApp({ config, auth, vibe, uploads = null, exports = null, projects = null, library = null, log = () => {} }) {
+  const files = pageFiles()
   return createServer(async (req, res) => {
     try {
       if (!isAllowedAddress(req.socket.remoteAddress, config.allow)) return send(res, 403, { error: 'Not allowed from this network.' })
@@ -184,7 +190,9 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
         }
         case '/api/upload/start': {
           if (!uploads) return send(res, 404, { error: 'Not available.' })
-          const r = uploads.start(body.name, body.size)
+          const proj = String(body.project ?? '')
+          if (proj && !projects?.get(proj)) return send(res, 400, { error: 'Unknown project.' })
+          const r = uploads.start(body.name, body.size, proj)
           if (!r.error) log(`upload ${r.resumed ? 'resumed' : 'started'} ${r.id}\n`)
           return send(res, r.error ? 400 : 200, r)
         }
@@ -192,8 +200,73 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
           const st = uploads?.status(body.id)
           return st ? send(res, 200, st) : send(res, 404, { error: 'Unknown upload.' })
         }
-        case '/api/upload/list':
-          return send(res, uploads ? 200 : 404, uploads ? { files: uploads.list() } : { error: 'Not available.' })
+        case '/api/upload/list': {
+          if (!uploads) return send(res, 404, { error: 'Not available.' })
+          const want = body.project === undefined ? undefined : String(body.project)
+          if (want && !projects?.get(want)) return send(res, 400, { error: 'Unknown project.' })
+          return send(res, 200, { files: uploads.list(want) })
+        }
+        case '/api/upload/assign': {
+          if (!uploads || !ids12(body.ids, 200)) return send(res, 400, { error: 'Pick some videos first.' })
+          const proj = String(body.project ?? '')
+          if (proj && !projects?.get(proj)) return send(res, 400, { error: 'Unknown project.' })
+          const n = uploads.assign(body.ids, proj)
+          log(`moved ${n} videos to ${proj || 'unsorted'}\n`)
+          return send(res, 200, { moved: n })
+        }
+        case '/api/upload/delete-many': {
+          if (!uploads || !ids12(body.ids, 200)) return send(res, 400, { error: 'Pick some videos first.' })
+          const n = uploads.removeMany(body.ids)
+          log(`deleted ${n} videos\n`)
+          return send(res, 200, { deleted: n })
+        }
+        case '/api/projects/list': {
+          if (!projects || !uploads) return send(res, 404, { error: 'Not available.' })
+          const counts = {}
+          for (const u of uploads.list()) if (u.status === 'done') counts[u.project] = (counts[u.project] ?? 0) + 1
+          return send(res, 200, { projects: projects.list().map((p) => ({ ...p, count: counts[p.id] ?? 0 })), unsorted: counts[''] ?? 0, formats: FORMATS })
+        }
+        case '/api/projects/create': {
+          if (!projects) return send(res, 404, { error: 'Not available.' })
+          const r = projects.create(body.name, body.format)
+          if (!r.error) log(`project created ${r.project.id}\n`)
+          return send(res, r.error ? 400 : 200, r)
+        }
+        case '/api/projects/rename': {
+          if (!projects) return send(res, 404, { error: 'Not available.' })
+          const r = projects.rename(body.id, body.name)
+          return send(res, r.error ? 400 : 200, r)
+        }
+        case '/api/projects/delete': {
+          if (!projects || !uploads) return send(res, 404, { error: 'Not available.' })
+          const id = String(body.id ?? '')
+          if (!projects.get(id)) return send(res, 404, { error: 'Unknown project.' })
+          const moved = uploads.assign(uploads.list(id).map((u) => u.id), '') // the videos are kept, as Unsorted
+          projects.remove(id)
+          log(`project deleted ${id}, ${moved} videos kept as unsorted\n`)
+          return send(res, 200, { ok: true, moved })
+        }
+        case '/api/library/list':
+          return send(res, library ? 200 : 404, library ? { folders: library.folders(), files: library.list() } : { error: 'Not available.' })
+        case '/api/library/add': {
+          if (!library || !uploads || !ids12(body.ids, 50)) return send(res, 400, { error: 'Pick some videos first.' })
+          const proj = String(body.project ?? '')
+          if (proj && !projects?.get(proj)) return send(res, 400, { error: 'Unknown project.' })
+          const added = []
+          const failed = []
+          for (const id of body.ids) {
+            const f = library.pathOf(id)
+            if (!f) {
+              failed.push({ id, message: 'That video is no longer there.' })
+              continue
+            }
+            const r = await uploads.addFromLaptop(f.path, f.name, proj)
+            if (r.error) failed.push({ id, name: f.name, message: r.error })
+            else added.push(r.id)
+          }
+          log(`added ${added.length} laptop videos to ${proj || 'unsorted'}, ${failed.length} failed\n`)
+          return send(res, 200, { added: added.length, failed })
+        }
         case '/api/upload/delete': {
           const ok = Boolean(uploads?.remove(body.id))
           if (ok) log(`upload deleted ${body.id}\n`)
