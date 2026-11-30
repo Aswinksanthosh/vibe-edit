@@ -37,4 +37,4 @@ Double-click **Install.cmd** and say yes to the administrator question (once, fo
 | Speech to text on your GPU (CPU if needed) | faster-whisper |
 | Cuts, silence, loudness, frames | ffmpeg |
 
-Tests: `python -m unittest discover -s tests` (the tool) and `node --test phone` (the phone page).
+Tests: `python -m unittest discover -s tests` (the tool) and `cd phone` then `node --test` (the phone page).
