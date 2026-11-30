@@ -205,10 +205,60 @@ def transcribe(video: Path, lang: str, model_name: str, duration: float = 0.0) -
 
 # ---------------------------------------------------------------- download
 
-def download(url: str, folder: Path, cookies: str | None, browser: str | None) -> tuple[Path, dict]:
+def parse_json3(text: str, lang: str, auto: bool) -> dict | None:
+    """YouTube caption file (json3) -> the same shape Whisper gives. None if there is too little text to trust."""
+    try:
+        events = json.loads(text).get("events", [])
+    except (ValueError, AttributeError):
+        return None
+    segments: list[dict] = []
+    for ev in events:
+        segs = ev.get("segs")
+        if not segs:
+            continue
+        t = re.sub(r"\s+", " ", "".join(x.get("utf8", "") for x in segs)).strip()
+        if not t or (segments and t in segments[-1]["text"]):
+            continue
+        start = ev.get("tStartMs", 0) / 1000
+        end = start + ev.get("dDurationMs", 0) / 1000
+        if segments and t.startswith(segments[-1]["text"]):  # a line that keeps growing: keep the longest version
+            segments[-1].update(text=t, end=round(end, 2))
+            continue
+        segments.append({"start": round(start, 2), "end": round(end, 2), "text": t})
+    words = []
+    for sg in segments:
+        ws = sg["text"].split()
+        step = (sg["end"] - sg["start"]) / len(ws) if ws and sg["end"] > sg["start"] else 0.0
+        words += [[round(sg["start"] + i * step, 2), round(sg["start"] + (i + 1) * step, 2), w] for i, w in enumerate(ws)]
+    if len(words) < 5:
+        return None
+    return {"language": lang, "model": "youtube-captions", "device": "", "source": "YouTube captions (auto-generated)" if auto else "YouTube captions (written by the creator)", "segments": segments, "words": words}
+
+
+def load_captions(folder: Path, info: dict, lang: str) -> dict | None:
+    files = sorted(folder.glob("video.*.json3"))
+    if not files:
+        return None
+    f = files[0]
+    code = f.name[len("video."):-len(".json3")]
+    auto = code not in (info.get("subtitles") or {})
+    try:
+        return parse_json3(f.read_text(encoding="utf-8"), code.split("-")[0] or lang, auto)
+    except OSError:
+        return None
+
+
+def is_youtube(url: str) -> bool:
+    return bool(re.match(r"^https?://([a-z0-9-]+\.)?(youtube\.com|youtu\.be)/", url, re.I))
+
+
+def download(url: str, folder: Path, cookies: str | None, browser: str | None, lang: str = "en", captions: bool = True) -> tuple[Path, dict]:
     cmd = [sys.executable, "-m", "yt_dlp", "--no-playlist", "--no-progress", "--no-warnings",
            "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4",
            "--write-info-json", "-o", str(folder / "video.%(ext)s")]
+    if captions and is_youtube(url):  # YouTube already has captions: fetching them takes a second, no speech-to-text needed
+        langs = {"en": "en.*,en", "ml": "ml.*,ml"}.get(lang, "en.*,ml.*")
+        cmd += ["--write-subs", "--write-auto-subs", "--sub-langs", langs, "--sub-format", "json3", "--no-write-comments"]
     if cookies:
         cmd += ["--cookies", cookies]
     if browser:
@@ -277,7 +327,7 @@ def build_report(m: dict) -> str:
         loud = f"{m['loudness']:.1f} LUFS" if m["loudness"] is not None else "?"
         out.append(f"Audio: loudness {loud}, silence {silence_pct:.0f}% ({len(gaps)} gaps over {SILENCE_MIN}s)")
     if tr:
-        out.append(f"Speech: {n_words} words, {wpm:.0f} words/min" + (f", starts at {first_word:.1f}s" if first_word is not None else "") + f", language {tr['language']}")
+        out.append(f"Speech: {n_words} words, {wpm:.0f} words/min" + (f", starts at {first_word:.1f}s" if first_word is not None else "") + f", language {tr['language']}" + (f", source: {tr['source']}" if tr.get("source") else ""))
     out.append("Notes (rule of thumb, you judge): " + ("; ".join(notes) if notes else "nothing unusual"))
     if m["caption"]:
         out.append(f"Post text: {m['caption']}")
@@ -346,18 +396,23 @@ def cmd_analyze(a: argparse.Namespace) -> int:
     try:
         if is_url:
             progress(5, "Downloading the video")
-            video, info = download(src, folder, a.cookies, a.cookies_from_browser)
+            video, info = download(src, folder, a.cookies, a.cookies_from_browser, a.lang, captions=not a.whisper)
             meta = meta_from_info(info, src)
+            captions = None if a.whisper else load_captions(folder, info, a.lang)
         else:
             video = Path(src).expanduser().resolve()
             meta = meta_from_info({"title": video.stem}, str(video))
+            captions = None
         log("measuring ...")
         progress(30, "Measuring cuts, silence and loudness")
         meta.update(probe(video))
         meta["cuts"] = measure_cuts(video)
         meta["silence_gaps"], meta["loudness"] = measure_audio(video, meta["duration"]) if meta["has_audio"] else ([], None)
         meta["transcript"], meta["transcript_note"] = (None, "video has no audio")
-        if meta["has_audio"] and not a.no_transcript:
+        if captions and not a.no_transcript:
+            log("using the video's own captions (no speech-to-text needed)")
+            meta["transcript"], meta["transcript_note"] = captions, None
+        elif meta["has_audio"] and not a.no_transcript:
             lang = a.lang
             model = a.model or ("small" if lang == "en" else "large-v3")
             meta["transcript"], meta["transcript_note"] = transcribe(video, lang, model, meta["duration"])
@@ -422,6 +477,7 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--lang", default="en", help="speech language: en (default), ml for Malayalam, or auto")
     an.add_argument("--model", help="Whisper model (default: small for English, large-v3 otherwise)")
     an.add_argument("--frames", action="store_true", help="also make one picture with 6 frames (costs image tokens when Claude opens it)")
+    an.add_argument("--whisper", action="store_true", help="always transcribe with Whisper, even if YouTube has captions")
     an.add_argument("--no-transcript", action="store_true", help="numbers only, skip speech to text")
     an.add_argument("--cookies-from-browser", metavar="BROWSER", help="e.g. firefox: for logins (Instagram private/limited)")
     an.add_argument("--cookies", metavar="FILE", help="cookies.txt exported from your browser")

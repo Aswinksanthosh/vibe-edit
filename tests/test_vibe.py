@@ -43,6 +43,53 @@ def meta(**over):
     return m
 
 
+class Privacy(unittest.TestCase):
+    def test_history_never_goes_to_github(self):
+        lines = [l.strip() for l in (Path(__file__).resolve().parent.parent / ".gitignore").read_text().splitlines()]
+        for must in ("out/", "cookies.txt"):  # downloaded videos, transcripts, reports and login cookies stay on the laptop
+            self.assertIn(must, lines)
+
+
+class Captions(unittest.TestCase):
+    def ev(self, t, ms, dur, text):
+        return {"tStartMs": ms, "dDurationMs": dur, "segs": [{"utf8": text}]}
+
+    def test_json3_becomes_segments_and_words_without_duplicates(self):
+        import json as j
+
+        data = {"events": [
+            {"tStartMs": 0, "dDurationMs": 100},  # no text
+            self.ev(0, 0, 2000, "Stop scrolling right now"),
+            self.ev(0, 2000, 10, "\n"),
+            self.ev(0, 2000, 2000, "Stop scrolling right now"),  # repeated line
+            self.ev(0, 2000, 2000, "this is how you edit"),
+            self.ev(0, 4000, 2000, "this is how you edit videos fast"),  # the same line, grown
+        ]}
+        tr = vibe.parse_json3(j.dumps(data), "en", auto=True)
+        self.assertEqual([s["text"] for s in tr["segments"]], ["Stop scrolling right now", "this is how you edit videos fast"])
+        self.assertEqual(len(tr["words"]), 11)
+        self.assertEqual(tr["words"][0][2], "Stop")
+        self.assertIn("auto-generated", tr["source"])
+        self.assertEqual(vibe.parse_json3(j.dumps(data), "en", auto=False)["source"], "YouTube captions (written by the creator)")
+
+    def test_too_little_text_or_junk_is_ignored(self):
+        self.assertIsNone(vibe.parse_json3("not json", "en", True))
+        self.assertIsNone(vibe.parse_json3('{"events": []}', "en", True))
+        self.assertIsNone(vibe.parse_json3('{"events": [{"tStartMs": 0, "dDurationMs": 10, "segs": [{"utf8": "hi there"}]}]}', "en", True))
+
+    def test_only_youtube_links_use_captions(self):
+        for ok in ("https://www.youtube.com/watch?v=x", "https://youtu.be/x", "https://m.youtube.com/shorts/x"):
+            self.assertTrue(vibe.is_youtube(ok), ok)
+        for no in ("https://www.instagram.com/reel/x/", "https://evil.com/youtube.com/", "https://notyoutube.com/x"):
+            self.assertFalse(vibe.is_youtube(no), no)
+
+    def test_report_names_the_source(self):
+        m = dict(title="T", uploader="u", platform="YouTube", posted="", url="https://x", views=None, likes=None, comments=None, caption="", width=1080, height=1920, fps=30, duration=30.0,
+                 has_audio=True, cuts=[], silence_gaps=[], loudness=-14.0, transcript={"language": "en", "source": "YouTube captions (auto-generated)", "words": [[0, 1, "a"]] * 30,
+                 "segments": [{"start": 0, "end": 1, "text": "a b c"}]}, transcript_note=None, frames=None, folder="out/x")
+        self.assertIn("source: YouTube captions (auto-generated)", vibe.build_report(m))
+
+
 class Progress(unittest.TestCase):
     def test_progress_goes_to_stderr_in_a_fixed_format(self):
         import contextlib

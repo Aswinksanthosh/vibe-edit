@@ -8,6 +8,8 @@ The owner uses the Claude Pro plan and wants to spend as few tokens as possible.
 - Speech is English by default; for Malayalam use `--lang ml` (slower, uses the large model).
 - Instagram can ask for a login: use `--cookies-from-browser firefox` (Chrome on Windows often blocks it).
 - Judge "good or bad" yourself from the report. The Notes line is only a rule-of-thumb hint, not a verdict. Be short and concrete: hook, pacing, script, audio.
+- **History stays on the laptop, never in GitHub** (owner's rule): downloaded videos, transcripts and reports live in `out/` (git-ignored), settings and phone keys in `%USERPROFILE%\\.vibeedit`. Never commit `out/`, cookies or anything from them; never add a feature that uploads them.
+- YouTube links use the video's own captions when it has them (fast, free; `--whisper` forces Whisper). Instagram and TikTok have no public transcript, so Whisper runs on the laptop.
 - Ask the owner short questions before building anything big; they prefer a back-and-forth over long guesses.
 
 Code: `vibe.py` (one file, standard library + yt-dlp + faster-whisper). Tests: `python -m unittest discover -s tests`.
