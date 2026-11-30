@@ -30,3 +30,12 @@ progress { width:100%; height:14px; accent-color:var(--accent); }
 .rep-row .rep { flex:1; margin:0; }
 .rep-row .del { width:48px; flex:none; color:#ffb4b0; border-color:#4a2024; }
 #vrun { margin-top:12px; }
+h2.sect { font-size:1rem; color:var(--dim); margin:22px 0 8px; font-weight:600; }
+button.wide { width:100%; }
+.small-hint { font-size:.85rem; margin:10px 0 4px; }
+.drop { margin-bottom:12px; }
+.card.up { margin-bottom:10px; overflow-wrap:anywhere; }
+.up-note { margin:8px 0 10px; color:var(--dim); font-size:.9rem; min-height:1.3em; }
+.file-info { flex:1; padding:10px 12px; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow-wrap:anywhere; }
+.file-info small { display:block; color:var(--dim); }
+.rep-row .analyze { width:auto; flex:none; padding:0 14px; }

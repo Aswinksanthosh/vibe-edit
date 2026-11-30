@@ -25,10 +25,21 @@ Only `http(s)` links to known video sites are accepted (never a file path or a h
 
 After a Pull from the Vibe Hub page, use **Services > Restart** on **Vibe Edit** so the phone page runs the new code.
 
+## Upload videos from your phone
+
+On the phone page, **Choose videos from this phone** picks one or more videos (mp4, mov, m4v, mkv, webm, 3gp, avi) from your gallery and copies them to the laptop, with a progress bar per video.
+
+- They are sent in 8 MB pieces. If the connection drops (mobile data), it retries and **carries on from where it stopped**. If the page was closed, choose the same file again and it resumes.
+- Keep the page open and the screen on while it uploads: phones pause web pages when the screen turns off (the page is plain http over Tailscale, so it cannot keep the screen awake by itself).
+- Uploaded videos are listed under **Your videos** with **Analyze** (same report as a link, titled with the video's name) and **✕** to delete. Unfinished uploads older than a week are cleaned up.
+- They are kept in the `raw/` folder inside vibe-edit (ignored by Git, never pushed). Settings (`%USERPROFILE%\.vibeedit\config.json`): `uploadDir` for another folder (e.g. `D:\\Videos`), `maxUploadMB` for the size limit (default 4096). The laptop needs free space for the file.
+- Safety: only video file types, the stored name is a random id (the phone's file name is only display text), and the phone refers to a file by its id, never a path.
+- On a computer's browser you can also drag and drop files onto the page.
+
 ## Speed and privacy
 
 - **YouTube links** use the video's own captions when it has them (a second, no speech-to-text). Add `--whisper` to force Whisper. Instagram and TikTok have no public transcript, so Whisper runs on your GPU; the first run of a language downloads its model.
-- **Everything stays on the laptop**: downloaded videos, transcripts and reports are in the `out/` folder (ignored by Git, so it can never be pushed), and the phone page's settings and keys are in `%USERPROFILE%\.vibeedit`. Nothing is uploaded anywhere except the download of the video itself from its site.
+- **Everything stays on the laptop**: uploaded videos are in `raw/` and downloaded videos, transcripts and reports are in `out/` (both ignored by Git, so they can never be pushed), and the phone page's settings and keys are in `%USERPROFILE%\.vibeedit`. Nothing is uploaded anywhere except the download of the video itself from its site.
 
 ## Install (Windows)
 

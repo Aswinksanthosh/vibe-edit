@@ -1,4 +1,5 @@
 out/
+raw/
 .venv/
 __pycache__/
 *.pyc

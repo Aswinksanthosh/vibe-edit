@@ -5,6 +5,8 @@ const NETWORKS = ['loopback', 'tailscale', 'lan']
 export const defaults = () => ({
   port: 8802,
   allow: ['loopback', 'tailscale'], // add 'lan' to also allow your home Wi-Fi
+  uploadDir: '', // where uploaded videos are kept; empty = the `raw` folder inside vibe-edit (never pushed to GitHub)
+  maxUploadMB: 4096, // the biggest video the phone may upload
   videoHosts: [], // sites a phone may send links from; empty = the built-in list (Instagram, YouTube, TikTok ...)
 })
 
@@ -17,6 +19,8 @@ export function normalizeConfig(raw) {
   return {
     port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : d.port,
     allow: allow.length ? allow : d.allow,
+    uploadDir: typeof c.uploadDir === 'string' ? c.uploadDir.trim() : '',
+    maxUploadMB: Number.isInteger(c.maxUploadMB) && c.maxUploadMB >= 1 && c.maxUploadMB <= 102400 ? c.maxUploadMB : d.maxUploadMB,
     videoHosts: Array.isArray(c.videoHosts) ? c.videoHosts.filter((h) => typeof h === 'string' && /^[a-z0-9.-]+$/i.test(h)) : [],
   }
 }

@@ -8,6 +8,7 @@ import { loadConfig, saveConfig } from '../src/config.mjs'
 import { appendLog } from '../src/fsutil.mjs'
 import { dataPaths } from '../src/paths.mjs'
 import { createApp } from '../src/server.mjs'
+import { createUploads } from '../src/uploads.mjs'
 import { DEFAULT_HOSTS, createVibe } from '../src/vibe.mjs'
 
 const paths = dataPaths()
@@ -17,7 +18,9 @@ const log = (line) => appendLog(paths.log, `${new Date().toISOString()} ${line}`
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..') // the vibe-edit folder (vibe.py lives here)
 const python = process.platform === 'win32' ? join(projectDir, '.venv', 'Scripts', 'python.exe') : 'python3'
 const vibe = createVibe({ dir: projectDir, command: [python, join(projectDir, 'vibe.py')], hosts: config.videoHosts.length ? config.videoHosts : DEFAULT_HOSTS })
-const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, log })
+const uploads = createUploads({ dir: config.uploadDir || join(projectDir, 'raw'), maxBytes: config.maxUploadMB * 1024 * 1024 })
+uploads.cleanup()
+const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, log })
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') process.exit(0)
   log(`server error: ${err.message}\n`)

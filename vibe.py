@@ -401,7 +401,7 @@ def cmd_analyze(a: argparse.Namespace) -> int:
             captions = None if a.whisper else load_captions(folder, info, a.lang)
         else:
             video = Path(src).expanduser().resolve()
-            meta = meta_from_info({"title": video.stem}, str(video))
+            meta = meta_from_info({"title": (a.title or video.stem)[:100]}, str(video))
             captions = None
         log("measuring ...")
         progress(30, "Measuring cuts, silence and loudness")
@@ -477,6 +477,7 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--lang", default="en", help="speech language: en (default), ml for Malayalam, or auto")
     an.add_argument("--model", help="Whisper model (default: small for English, large-v3 otherwise)")
     an.add_argument("--frames", action="store_true", help="also make one picture with 6 frames (costs image tokens when Claude opens it)")
+    an.add_argument("--title", help="a name for the report (used for files, e.g. the original name of an uploaded video)")
     an.add_argument("--whisper", action="store_true", help="always transcribe with Whisper, even if YouTube has captions")
     an.add_argument("--no-transcript", action="store_true", help="numbers only, skip speech to text")
     an.add_argument("--cookies-from-browser", metavar="BROWSER", help="e.g. firefox: for logins (Instagram private/limited)")

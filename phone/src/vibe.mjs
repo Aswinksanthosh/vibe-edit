@@ -46,10 +46,20 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
   function start(rawUrl, lang = 'en') {
     const c = checkUrl(rawUrl, hosts)
     if (c.error) return { error: c.error }
+    return begin({ label: c.url, argv: ['--', c.url] }, lang)
+  }
+
+  /** Analyse a video file the phone uploaded. `file` is a path the SERVER chose (never typed by a phone). */
+  function startFile(file, title, lang = 'en') {
+    if (!file) return { error: 'That upload is not finished or does not exist.' }
+    return begin({ label: String(title || 'Uploaded video').slice(0, 100), argv: [`--title=${String(title || '').slice(0, 100)}`, '--', file] }, lang)
+  }
+
+  function begin(target, lang) {
     if (!LANGS.includes(lang)) return { error: 'Unknown language.' }
     if (!available()) return { error: 'vibe-edit was not found next to the other projects. Clone it into the same folder and run its Install.cmd.' }
     if (running) return { error: 'Another video is being analysed. Wait for it to finish.', busy: running }
-    const job = { id: randomBytes(6).toString('hex'), url: c.url, status: 'running', started: now(), progress: 'Starting', percent: 0, report: '', error: '' }
+    const job = { id: randomBytes(6).toString('hex'), url: target.label, status: 'running', started: now(), progress: 'Starting', percent: 0, report: '', error: '' }
     jobs.set(job.id, job)
     while (jobs.size > 20) jobs.delete(jobs.keys().next().value)
     running = job.id
@@ -65,7 +75,7 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
     }
     let child
     try {
-      child = spawn(command[0], [...command.slice(1), 'analyze', '--lang', lang, '--', c.url], { cwd: dir, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
+      child = spawn(command[0], [...command.slice(1), 'analyze', '--lang', lang, ...target.argv], { cwd: dir, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
     } catch (e) {
       finish(false, `Could not start: ${e.message}`)
       return { id: job.id }
@@ -143,5 +153,5 @@ export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20
     return { removed: n }
   }
 
-  return { start, stop, remove, clear, job, reports, report, available, running: () => (running ? jobs.get(running) : null) }
+  return { start, startFile, stop, remove, clear, job, reports, report, available, running: () => (running ? jobs.get(running) : null) }
 }

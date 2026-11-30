@@ -7,6 +7,9 @@
  *   POST /api/analyze { url, lang }  start analysing a link (one at a time)
  *   POST /api/job     { id }         progress / result of a job
  *   POST /api/report  { id }         an earlier report
+ *   POST /api/upload/start { name, size }   begin (or resume) an upload; pieces go to POST /upload/piece?id=&offset=
+ *   POST /api/upload/status|list|delete     manage uploaded videos
+ *   POST /api/analyze-file { id, lang }     analyse an uploaded video
  *   POST /api/stop    { id }         stop the running video
  *   POST /api/delete  { id }         delete one earlier report
  *   POST /api/clear                  delete all earlier reports
@@ -35,10 +38,31 @@ const HEADERS = {
   'Cache-Control': 'no-store',
 }
 const MAX_BODY = 4096
+const MAX_PIECE = 16 * 1024 * 1024 + 1024
 
 const send = (res, status, body, type = 'application/json; charset=utf-8') => {
   res.writeHead(status, { 'Content-Type': type, ...HEADERS })
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body))
+}
+
+/** The raw bytes of one upload piece (needs a Content-Length so a cut connection can never leave half a piece). */
+function readPiece(req) {
+  return new Promise((resolve, reject) => {
+    const len = Number(req.headers['content-length'])
+    if (!Number.isInteger(len) || len <= 0 || len > MAX_PIECE) return reject(new Error('Bad piece size.'))
+    let size = 0
+    const chunks = []
+    req.on('data', (c) => {
+      size += c.length
+      if (size > len) {
+        reject(new Error('Bad piece size.'))
+        req.destroy()
+      } else chunks.push(c)
+    })
+    req.on('end', () => (size === len ? resolve(Buffer.concat(chunks)) : reject(new Error('The piece was cut short.'))))
+    req.on('error', reject)
+    req.on('aborted', () => reject(new Error('The piece was cut short.')))
+  })
 }
 
 function readBody(req) {
@@ -63,7 +87,7 @@ function readBody(req) {
   })
 }
 
-export function createApp({ config, auth, vibe, log = () => {} }) {
+export function createApp({ config, auth, vibe, uploads = null, log = () => {} }) {
   const files = Object.fromEntries(Object.entries(FILES).map(([p, [f, type]]) => [p, { body: readFileSync(join(WEB, f)), type }]))
   return createServer(async (req, res) => {
     try {
@@ -83,6 +107,22 @@ export function createApp({ config, auth, vibe, log = () => {} }) {
         const f = files[url.pathname]
         return f ? send(res, 200, f.body, f.type) : send(res, 404, { error: 'Not found.' })
       }
+      if (req.method === 'POST' && url.pathname === '/upload/piece') {
+        if (!uploads) return send(res, 404, { error: 'Not available.' })
+        const who = auth.verify(ip, /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])
+        if (!who.ok) return send(res, who.status, { error: who.error })
+        const offset = Number(url.searchParams.get('offset'))
+        if (!Number.isSafeInteger(offset) || offset < 0) return send(res, 400, { error: 'Bad offset.' })
+        let buf
+        try {
+          buf = await readPiece(req)
+        } catch (e) {
+          return send(res, 400, { error: e.message })
+        }
+        const r = await uploads.put(url.searchParams.get('id'), offset, buf)
+        if (r.status === 200 && r.done) log(`upload finished ${url.searchParams.get('id')}\n`)
+        return send(res, r.status, r.status === 200 ? { received: r.received, done: r.done } : { error: r.error, received: r.received })
+      }
       if (req.method !== 'POST' || !url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found.' })
       const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
       const who = auth.verify(ip, bearer)
@@ -101,6 +141,29 @@ export function createApp({ config, auth, vibe, log = () => {} }) {
         case '/api/job': {
           const j = vibe.job(body.id)
           return j ? send(res, 200, j) : send(res, 404, { error: 'Unknown job.' })
+        }
+        case '/api/upload/start': {
+          if (!uploads) return send(res, 404, { error: 'Not available.' })
+          const r = uploads.start(body.name, body.size)
+          if (!r.error) log(`upload ${r.resumed ? 'resumed' : 'started'} ${r.id}\n`)
+          return send(res, r.error ? 400 : 200, r)
+        }
+        case '/api/upload/status': {
+          const st = uploads?.status(body.id)
+          return st ? send(res, 200, st) : send(res, 404, { error: 'Unknown upload.' })
+        }
+        case '/api/upload/list':
+          return send(res, uploads ? 200 : 404, uploads ? { files: uploads.list() } : { error: 'Not available.' })
+        case '/api/upload/delete': {
+          const ok = Boolean(uploads?.remove(body.id))
+          if (ok) log(`upload deleted ${body.id}\n`)
+          return send(res, 200, { ok })
+        }
+        case '/api/analyze-file': {
+          if (!uploads) return send(res, 404, { error: 'Not available.' })
+          const r = vibe.startFile(uploads.pathOf(body.id), uploads.titleOf(body.id), body.lang)
+          log(r.error ? `analyze file refused: ${r.error}\n` : `analyze file started ${r.id}\n`)
+          return send(res, r.error ? 400 : 200, r)
         }
         case '/api/stop':
           log('stop requested\n')
