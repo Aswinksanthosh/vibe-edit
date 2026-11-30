@@ -43,6 +43,15 @@ def meta(**over):
     return m
 
 
+class Cache(unittest.TestCase):
+    def test_failed_transcript_is_redone_but_deliberate_skips_are_kept(self):
+        self.assertTrue(vibe.needs_redo("x\nTranscript: not available (transcription failed: boom)\n"))
+        self.assertTrue(vibe.needs_redo("Transcript: not available (faster-whisper is not installed (run Install.cmd))"))
+        self.assertFalse(vibe.needs_redo("Transcript: not available (skipped with --no-transcript)"))
+        self.assertFalse(vibe.needs_redo("Transcript: not available (video has no audio)"))
+        self.assertFalse(vibe.needs_redo("Transcript:\n[0:00] hello"))
+
+
 class Report(unittest.TestCase):
     def test_basic(self):
         r = vibe.build_report(meta())
@@ -88,6 +97,37 @@ class RealFile(unittest.TestCase):
         self.assertAlmostEqual(gaps[0][1] - gaps[0][0], 1.0, delta=0.15)
         self.assertIsNotNone(loud)
         self.assertIsNotNone(vibe.contact_sheet(clip, info["duration"], d / "f.jpg"))
+        shutil.rmtree(d)
+
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+class AudioLoading(unittest.TestCase):
+    def test_load_audio_is_16khz_mono_floats(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("needs numpy")
+        d = Path(tempfile.mkdtemp())
+        clip = d / "tone.mp4"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=2:r=10", "-f", "lavfi", "-i", "sine=f=440:d=2",
+                        "-shortest", "-pix_fmt", "yuv420p", str(clip)], check=True)
+        a = vibe.load_audio(clip)
+        self.assertEqual(a.dtype.name, "float32")
+        self.assertAlmostEqual(len(a) / 16000, 2.0, delta=0.15)
+        self.assertGreater(float(abs(a).max()), 0.1)
+        shutil.rmtree(d)
+
+    def test_no_audio_is_an_error_not_a_crash(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("needs numpy")
+        d = Path(tempfile.mkdtemp())
+        clip = d / "silent.mp4"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1:r=10", "-pix_fmt", "yuv420p", str(clip)], check=True)
+        with self.assertRaises(RuntimeError):
+            vibe.load_audio(clip)
         shutil.rmtree(d)
 
 

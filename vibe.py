@@ -150,12 +150,27 @@ def _add_nvidia_dlls() -> None:
                 os.add_dll_directory(str(b))
 
 
+def load_audio(video: Path):
+    """The speech as 16 kHz mono floats, decoded by ffmpeg. Whisper's own decoder (PyAV) breaks on some versions."""
+    import numpy as np  # type: ignore  # installed together with faster-whisper
+
+    p = subprocess.run([need("ffmpeg"), "-hide_banner", "-loglevel", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                       capture_output=True)
+    if p.returncode != 0 or not p.stdout:
+        raise RuntimeError(f"could not read the audio: {p.stderr.decode('utf-8', 'replace').strip()[-300:]}")
+    return np.frombuffer(p.stdout, dtype=np.float32)
+
+
 def transcribe(video: Path, lang: str, model_name: str) -> tuple[dict | None, str | None]:
     _add_nvidia_dlls()
     try:
         from faster_whisper import WhisperModel  # type: ignore
     except ImportError:
         return None, "faster-whisper is not installed (run Install.cmd)"
+    try:
+        audio = load_audio(video)
+    except (RuntimeError, ImportError) as e:
+        return None, str(e)
     last: Exception | None = None
     for device, ctype in (("cuda", "float16"), ("cpu", "int8")):  # GPU first, CPU if the GPU path breaks
         try:
@@ -165,7 +180,7 @@ def transcribe(video: Path, lang: str, model_name: str) -> tuple[dict | None, st
                     continue
             log(f"transcribing with {model_name} on {device} ...")
             model = WhisperModel(model_name, device=device, compute_type=ctype)
-            segs, info = model.transcribe(str(video), language=None if lang == "auto" else lang, word_timestamps=True, vad_filter=True)
+            segs, info = model.transcribe(audio, language=None if lang == "auto" else lang, word_timestamps=True, vad_filter=True)
             segments, words = [], []
             for s in segs:
                 text = s.text.strip()
@@ -297,6 +312,11 @@ def meta_from_info(info: dict, url: str) -> dict:
     }
 
 
+def needs_redo(report_text: str) -> bool:
+    """A saved report whose transcript FAILED (not skipped on purpose, not a silent video) should be made again."""
+    return bool(re.search(r"Transcript: not available \((?!skipped|video has no audio)", report_text))
+
+
 def cmd_analyze(a: argparse.Namespace) -> int:
     src = a.source
     is_url = bool(re.match(r"^https?://", src))
@@ -310,7 +330,7 @@ def cmd_analyze(a: argparse.Namespace) -> int:
         key = hashlib.sha1(f"{p}{p.stat().st_size}{p.stat().st_mtime_ns}".encode()).hexdigest()[:8]
     folder = OUT / key
     report = folder / "report.md"
-    if report.exists() and not a.force:
+    if report.exists() and not a.force and not needs_redo(report.read_text(encoding="utf-8")):
         log("already analysed, showing the saved report (use --force to redo)")
         sys.stdout.write(report.read_text(encoding="utf-8"))
         return 0
