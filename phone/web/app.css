@@ -75,3 +75,16 @@ h3 { font-size:.95rem; color:var(--dim); margin:18px 0 6px; font-weight:600; }
 .clip-row.added .check { background:var(--ok); border-color:var(--ok); }
 #padd-panel .row input { flex:1; margin:0; }
 #padd-panel .row .small { flex:none; }
+.steps { list-style:none; margin:10px 0 0; padding:0; }
+.steps li { padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.steps li:last-child { border-bottom:0; }
+.steps li::before { margin-right:8px; font-weight:700; }
+.steps li.ok::before { content:"\2713"; color:var(--ok); }
+.steps li.bad::before { content:"\2717"; color:var(--bad); }
+.steps li.run::before { content:"\2026"; color:var(--accent); }
+.steps li.wait::before { content:"\2022"; color:var(--dim); }
+.steps li.skip::before { content:"\2013"; color:var(--dim); }
+.steps small { display:block; color:var(--dim); margin-left:1.4em; }
+.steps progress { display:block; margin:6px 0 0 1.4em; width:calc(100% - 1.4em); }
+#qpanel { margin-top:10px; }
+#qpanel .selcount { align-items:flex-start; }

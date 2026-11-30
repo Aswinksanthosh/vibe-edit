@@ -11,6 +11,7 @@ import { createApp } from '../src/server.mjs'
 import { createExports } from '../src/exports.mjs'
 import { createLibrary, defaultBase } from '../src/library.mjs'
 import { createProjects } from '../src/projects.mjs'
+import { createQueue } from '../src/queue.mjs'
 import { createUploads } from '../src/uploads.mjs'
 import { DEFAULT_HOSTS, createVibe } from '../src/vibe.mjs'
 
@@ -27,11 +28,15 @@ const projects = createProjects({ file: join(uploadDir, 'projects.json') })
 const library = createLibrary({ base: config.projectsFolder || defaultBase(), extra: config.videoFolders })
 for (const pr of projects.list()) library.ensure(pr.folder) // every project has its folder ready
 uploads.cleanup()
+const queue = createQueue({ vibe, uploads, statePath: join(uploadDir, 'queue.json'), log })
 const exports = createExports({ dir: join(projectDir, 'exports') })
-const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, exports, projects, library, log })
+const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, exports, projects, library, queue, log })
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') process.exit(0)
   log(`server error: ${err.message}\n`)
   process.exit(1)
 })
-server.listen(config.port, '0.0.0.0', () => log(`ready on port ${config.port}\n`))
+server.listen(config.port, '0.0.0.0', () => {
+  log(`ready on port ${config.port}\n`)
+  queue.resume() // videos that were waiting when this program last stopped carry on
+})

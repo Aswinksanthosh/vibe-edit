@@ -50,9 +50,9 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
   }
 
   /** Analyse a video file the phone uploaded. `file` is a path the SERVER chose (never typed by a phone). */
-  function startFile(file, title, lang = 'en') {
+  function startFile(file, title, lang = 'en', { cpu = false } = {}) {
     if (!file) return { error: 'That upload is not finished or does not exist.' }
-    return begin({ label: String(title || 'Uploaded video').slice(0, 100), argv: [`--title=${String(title || '').slice(0, 100)}`, '--', file] }, lang)
+    return begin({ label: String(title || 'Uploaded video').slice(0, 100), argv: [`--title=${String(title || '').slice(0, 100)}`, ...(cpu ? ['--cpu'] : []), '--', file] }, lang)
   }
 
   /** The motion graphics test: renders a short animated title three ways (see graphics/test.mjs). */

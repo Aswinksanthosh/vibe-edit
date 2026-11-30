@@ -166,7 +166,7 @@ def load_audio(video: Path):
     return np.frombuffer(p.stdout, dtype=np.float32)
 
 
-def transcribe(video: Path, lang: str, model_name: str, duration: float = 0.0) -> tuple[dict | None, str | None]:
+def transcribe(video: Path, lang: str, model_name: str, duration: float = 0.0, force_cpu: bool = False) -> tuple[dict | None, str | None]:
     _add_nvidia_dlls()
     try:
         from faster_whisper import WhisperModel  # type: ignore
@@ -177,7 +177,7 @@ def transcribe(video: Path, lang: str, model_name: str, duration: float = 0.0) -
     except (RuntimeError, ImportError) as e:
         return None, str(e)
     last: Exception | None = None
-    for device, ctype in (("cuda", "float16"), ("cpu", "int8")):  # GPU first, CPU if the GPU path breaks
+    for device, ctype in ((("cpu", "int8"),) if force_cpu else (("cuda", "float16"), ("cpu", "int8"))):  # GPU first, CPU if the GPU path breaks (or only CPU when asked)
         try:
             if device == "cuda":
                 import ctranslate2  # type: ignore
@@ -415,7 +415,7 @@ def cmd_analyze(a: argparse.Namespace) -> int:
         elif meta["has_audio"] and not a.no_transcript:
             lang = a.lang
             model = a.model or ("small" if lang == "en" else "large-v3")
-            meta["transcript"], meta["transcript_note"] = transcribe(video, lang, model, meta["duration"])
+            meta["transcript"], meta["transcript_note"] = transcribe(video, lang, model, meta["duration"], force_cpu=a.cpu)
         elif a.no_transcript:
             meta["transcript_note"] = "skipped with --no-transcript"
         meta["frames"] = None
@@ -478,6 +478,7 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--model", help="Whisper model (default: small for English, large-v3 otherwise)")
     an.add_argument("--frames", action="store_true", help="also make one picture with 6 frames (costs image tokens when Claude opens it)")
     an.add_argument("--title", help="a name for the report (used for files, e.g. the original name of an uploaded video)")
+    an.add_argument("--cpu", action="store_true", help="transcribe on the CPU only (slower; for when the graphics card path keeps failing)")
     an.add_argument("--whisper", action="store_true", help="always transcribe with Whisper, even if YouTube has captions")
     an.add_argument("--no-transcript", action="store_true", help="numbers only, skip speech to text")
     an.add_argument("--cookies-from-browser", metavar="BROWSER", help="e.g. firefox: for logins (Instagram private/limited)")

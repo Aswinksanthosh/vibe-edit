@@ -43,6 +43,15 @@ def meta(**over):
     return m
 
 
+class CpuOnly(unittest.TestCase):
+    def test_cpu_flag_exists_and_is_passed_on(self):
+        import inspect
+
+        self.assertIn("force_cpu", inspect.signature(vibe.transcribe).parameters)
+        ns = vibe.main.__code__.co_consts  # the parser builds --cpu
+        self.assertTrue(any("--cpu" == c for c in ns))
+
+
 class Privacy(unittest.TestCase):
     def test_history_never_goes_to_github(self):
         lines = [l.strip() for l in (Path(__file__).resolve().parent.parent / ".gitignore").read_text().splitlines()]

@@ -95,7 +95,7 @@ function readBody(req) {
   })
 }
 
-export function createApp({ config, auth, vibe, uploads = null, exports = null, projects = null, library = null, log = () => {} }) {
+export function createApp({ config, auth, vibe, uploads = null, exports = null, projects = null, library = null, queue = null, log = () => {} }) {
   const files = pageFiles()
   return createServer(async (req, res) => {
     try {
@@ -176,6 +176,20 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
           const j = vibe.job(body.id)
           return j ? send(res, 200, j) : send(res, 404, { error: 'Unknown job.' })
         }
+        case '/api/queue/start': {
+          if (!queue || !uploads || !ids12(body.ids, 50)) return send(res, 400, { error: 'Pick some videos first.' })
+          const r = queue.add(body.ids, body.lang)
+          log(`queue: ${r.added} videos added\n`)
+          return send(res, 200, r)
+        }
+        case '/api/queue/state':
+          return send(res, queue ? 200 : 404, queue ? queue.state() : { error: 'Not available.' })
+        case '/api/queue/retry':
+          return send(res, queue ? 200 : 404, queue ? queue.retryFailed() : { error: 'Not available.' })
+        case '/api/queue/stop':
+          return send(res, queue ? 200 : 404, queue ? queue.stop() : { error: 'Not available.' })
+        case '/api/queue/clear':
+          return send(res, queue ? 200 : 404, queue ? queue.clearFinished() : { error: 'Not available.' })
         case '/api/graphics-test': {
           const r = vibe.startGraphicsTest()
           log(r.error ? `graphics test refused: ${r.error}\n` : `graphics test started ${r.id}\n`)

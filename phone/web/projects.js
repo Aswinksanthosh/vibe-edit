@@ -176,7 +176,7 @@ function updateBar() {
   const n = selected.size
   $('pcount').textContent = `${n} selected`
   const done = clips.filter((c) => selected.has(c.id) && c.status === 'done').length
-  $('panalyze').disabled = done === 0 || Boolean(currentJob)
+  $('panalyze').disabled = done === 0
   $('pmovego').disabled = n === 0 || $('pmove').value === '-'
   $('pdelete').disabled = n === 0
 }
@@ -215,39 +215,111 @@ $('pdelete').addEventListener('click', async () => {
   }
 })
 
-// Analysing is only ever started here, on the videos you selected, one after another.
-$('panalyze').dataset.busy = '1'
+// ---- analysis queue: lives on the laptop, so it carries on when this page is closed or the phone sleeps ----------------
+let queueTimer = 0
+
+function paintQueue(q) {
+  const items = q.items
+  $('qpanel').hidden = items.length === 0
+  if (!items.length) return
+  const done = items.filter((i) => i.status === 'done').length
+  $('qtitle').textContent = q.active ? `Analyzing: ${done} of ${items.length} done` : `Analysis: ${done} of ${items.length} done`
+  $('qretry').hidden = !items.some((i) => i.status === 'failed' || i.status === 'stopped')
+  $('qstop').hidden = !q.active
+  $('qclear').hidden = items.some((i) => i.status === 'waiting' || i.status === 'running') && items.every((i) => i.status === 'waiting' || i.status === 'running')
+  const ul = $('qlist')
+  ul.replaceChildren()
+  for (const i of items) {
+    const li = document.createElement('li')
+    li.className = { done: 'ok', running: 'run', waiting: 'wait', failed: 'bad', stopped: 'skip' }[i.status] ?? 'wait'
+    li.append(document.createTextNode(i.name))
+    const note = []
+    if (i.status === 'running') {
+      note.push(`${i.progress || 'Starting'}${i.percent ? ` \u00b7 ${i.percent}%` : ''}`)
+      if (i.attempts > 1) note.push(`attempt ${i.attempts} of 3${i.cpu ? ', CPU only' : ''}`)
+    } else if (i.status === 'waiting') note.push(i.attempts > 0 ? `Failed (attempt ${i.attempts} of 3), trying again soon. ${i.error}` : 'Waiting')
+    else if (i.status === 'failed') note.push(`Gave up after ${i.attempts} attempts. ${i.error}`)
+    else if (i.status === 'stopped') note.push('Stopped')
+    if (note.length) {
+      const small = document.createElement('small')
+      small.textContent = note.join(' \u00b7 ')
+      li.append(small)
+    }
+    if (i.status === 'running') {
+      const bar = document.createElement('progress')
+      bar.max = 100
+      bar.value = i.percent
+      li.append(bar)
+    }
+    ul.append(li)
+  }
+}
+
+async function refreshQueue() {
+  try {
+    const q = await api('/api/queue/state')
+    paintQueue(q)
+    return q
+  } catch {
+    return null // the laptop may be busy or briefly out of reach: try again next time
+  }
+}
+
+function watchQueue() {
+  clearInterval(queueTimer)
+  queueTimer = setInterval(async () => {
+    const q = await refreshQueue()
+    if (q && !q.active) {
+      clearInterval(queueTimer)
+      if (!$('p-project').hidden) loadClips()
+      const failed = q.items.filter((i) => i.status === 'failed').length
+      vSay(failed ? `Analysis finished. ${failed} video${failed === 1 ? '' : 's'} failed (see the list). Tap Retry failed to try again.` : 'Analysis finished. The reports are under Links, Earlier reports.', failed > 0)
+    }
+  }, 2000)
+}
+
 $('panalyze').addEventListener('click', async () => {
   const ids = clips.filter((c) => selected.has(c.id) && c.status === 'done').map((c) => c.id)
   if (!ids.length) return vSay('Select finished videos to analyze.', true)
-  stopQueue = false
-  $('vresult').hidden = true
-  let ok = 0
-  let failed = 0
-  let last = ''
-  for (let i = 0; i < ids.length && !stopQueue; i++) {
-    const c = clips.find((x) => x.id === ids[i])
-    vSay(`Analyzing ${i + 1} of ${ids.length}: ${c.name}`)
-    try {
-      const r = await api('/api/analyze-file', { id: c.id, lang: $('alang').value })
-      $('vbar').value = 0
-      $('vstep').textContent = 'Starting'
-      const j = await follow(r.id)
-      if (j && j.status === 'done') {
-        ok++
-        last = j.report
-      } else if (j && j.status === 'stopped') break
-      else failed++
-    } catch (err) {
-      vSay(err.message, true)
-      failed++
-      break
-    }
+  try {
+    const r = await api('/api/queue/start', { ids, lang: $('alang').value })
+    vSay(r.added ? `${plural(r.added, 'video')} added to the analysis queue. It keeps running on the laptop even if you close this page.` : 'Those videos are already in the queue.')
+    setSelecting(false)
+    await refreshQueue()
+    watchQueue()
+  } catch (err) {
+    vSay(err.message, true)
   }
-  vSay(`Analyzed ${ok} of ${ids.length}${failed ? `, ${failed} failed` : ''}. The reports are under Links, Earlier reports.`, failed > 0)
-  if (last) showReport(last)
-  setSelecting(false)
 })
+$('qretry').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/queue/retry')
+    vSay(`${plural(r.retried, 'video')} put back in line.`)
+    await refreshQueue()
+    watchQueue()
+  } catch (err) {
+    vSay(err.message, true)
+  }
+})
+$('qstop').addEventListener('click', async () => {
+  try {
+    await api('/api/queue/stop')
+    vSay('Stopped.')
+    await refreshQueue()
+  } catch (err) {
+    vSay(err.message, true)
+  }
+})
+$('qclear').addEventListener('click', async () => {
+  try {
+    await api('/api/queue/clear')
+    await refreshQueue()
+  } catch (err) {
+    vSay(err.message, true)
+  }
+})
+// If the laptop is already working through a queue (started earlier), show it and keep watching.
+if (key) refreshQueue().then((q) => q && q.active && watchQueue())
 
 // ---- add video: from the laptop, or from the phone -----------------------------------------------------------------
 function closeAdd() {

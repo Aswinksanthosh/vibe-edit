@@ -30,6 +30,14 @@
 </section>
 
 <div id="tab-projects">
+  <div id="qpanel" class="card" hidden>
+    <div class="selcount">
+      <strong id="qtitle">Analysis queue</strong>
+      <span><button id="qretry" type="button" class="small" hidden>Retry failed</button> <button id="qstop" type="button" class="small danger" hidden>Stop</button> <button id="qclear" type="button" class="small" hidden>Clear</button></span>
+    </div>
+    <ul id="qlist" class="steps"></ul>
+    <p class="hint small-hint">This runs on the laptop. You can close this page or lock your phone; it keeps going, and tries a failed video again by itself (3 attempts, the last one on the CPU only).</p>
+  </div>
   <div id="p-home">
     <button id="pnew" type="button" class="primary wide">Create project</button>
     <form id="pform" class="card" hidden>
