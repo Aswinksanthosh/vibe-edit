@@ -30,11 +30,11 @@ After a Pull from the Vibe Hub page, use **Services > Restart** on **Vibe Edit**
 The **Projects** tab is the home of the page. Nothing is analysed automatically.
 
 1. **Create project**: a name, and the shape (vertical 9:16, horizontal 16:9 or square), chosen each time.
-2. Open the project, tap **Add video**: it lists the videos already on the laptop (Downloads, Videos, Desktop, Pictures; add more folders with `videoFolders` in the settings), with a search box. Tick some and tap **Add**. The originals are linked (no extra disk space) or copied, and are **never changed or deleted**. The button **Add a video from phone** on the same panel uploads from your gallery.
+2. **Each project has its own folder on the laptop**: `Documents\VibeEdit\Projects\<project name>` (made when you create the project; the page shows the exact path). Copy your videos into it any way you like, for example **over a USB cable from your phone**. Then open the project, tap **Add video** and **Refresh**: it lists **only the videos in that folder** (and one level of sub-folders), with a search box. Videos already added are marked. Tick some and tap **Add**. The originals stay where they are and are **never changed or deleted** (they are linked into the project, which needs no extra disk space, or copied if that is not possible). **Add a video from phone** on the same panel uploads from your gallery instead.
 3. **Select** shows tick boxes and a bar on top: **Analyze** (one after another, English or Malayalam), **Move** to another project or Unsorted, **Delete**. The reports for analysed videos are under Links, Earlier reports.
 4. Videos uploaded before projects existed show as **Unsorted videos**: select them and Move them into a project. Deleting a project keeps its videos as Unsorted. **Rename project** and **Delete project** are at the bottom.
 
-Projects are just labels (in `raw/projects.json` and on each video); no file moves when you move a video. Everything stays in the git-ignored `raw/` folder.
+Projects are labels (in `raw/projects.json` and on each video); moving a video between projects changes only its label. Settings (`%USERPROFILE%\\.vibeedit\\config.json`): `projectsFolder` to keep the project folders somewhere else (e.g. `D:\\VibeEdit`), and `videoFolders` for optional extra folders offered in every project (empty by default). Deleting a project keeps its folder and files.
 
 ## Upload videos from your phone
 

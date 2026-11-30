@@ -9,7 +9,7 @@ import { appendLog } from '../src/fsutil.mjs'
 import { dataPaths } from '../src/paths.mjs'
 import { createApp } from '../src/server.mjs'
 import { createExports } from '../src/exports.mjs'
-import { createLibrary, defaultFolders } from '../src/library.mjs'
+import { createLibrary, defaultBase } from '../src/library.mjs'
 import { createProjects } from '../src/projects.mjs'
 import { createUploads } from '../src/uploads.mjs'
 import { DEFAULT_HOSTS, createVibe } from '../src/vibe.mjs'
@@ -24,7 +24,8 @@ const vibe = createVibe({ dir: projectDir, command: [python, join(projectDir, 'v
 const uploadDir = config.uploadDir || join(projectDir, 'raw')
 const uploads = createUploads({ dir: uploadDir, maxBytes: config.maxUploadMB * 1024 * 1024 })
 const projects = createProjects({ file: join(uploadDir, 'projects.json') })
-const library = createLibrary({ folders: config.videoFolders.length ? config.videoFolders : defaultFolders() })
+const library = createLibrary({ base: config.projectsFolder || defaultBase(), extra: config.videoFolders })
+for (const pr of projects.list()) library.ensure(pr.folder) // every project has its folder ready
 uploads.cleanup()
 const exports = createExports({ dir: join(projectDir, 'exports') })
 const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, exports, projects, library, log })

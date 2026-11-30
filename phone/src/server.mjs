@@ -229,7 +229,10 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
         case '/api/projects/create': {
           if (!projects) return send(res, 404, { error: 'Not available.' })
           const r = projects.create(body.name, body.format)
-          if (!r.error) log(`project created ${r.project.id}\n`)
+          if (!r.error) {
+            library?.ensure(r.project.folder)
+            log(`project created ${r.project.id}\n`)
+          }
           return send(res, r.error ? 400 : 200, r)
         }
         case '/api/projects/rename': {
@@ -246,25 +249,36 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
           log(`project deleted ${id}, ${moved} videos kept as unsorted\n`)
           return send(res, 200, { ok: true, moved })
         }
-        case '/api/library/list':
-          return send(res, library ? 200 : 404, library ? { folders: library.folders(), files: library.list() } : { error: 'Not available.' })
+        case '/api/library/list': {
+          if (!library || !uploads || !projects) return send(res, 404, { error: 'Not available.' })
+          const pr = projects.get(String(body.project ?? ''))
+          if (!pr) return send(res, 400, { error: 'Open a project first.' })
+          library.ensure(pr.folder)
+          const added = new Set(uploads.list(pr.id).filter((u) => u.origin).map((u) => u.origin))
+          return send(res, 200, { where: library.where(pr.folder), extra: library.extraFolders(), files: library.list(pr.folder).map((f) => ({ ...f, added: added.has(f.id) })) })
+        }
         case '/api/library/add': {
-          if (!library || !uploads || !ids12(body.ids, 50)) return send(res, 400, { error: 'Pick some videos first.' })
-          const proj = String(body.project ?? '')
-          if (proj && !projects?.get(proj)) return send(res, 400, { error: 'Unknown project.' })
+          if (!library || !uploads || !projects) return send(res, 404, { error: 'Not available.' })
+          const pr = projects.get(String(body.project ?? ''))
+          if (!pr) return send(res, 400, { error: 'Open a project first.' })
+          if (!ids12(body.ids, 50)) return send(res, 400, { error: 'Pick some videos first.' })
           const added = []
           const failed = []
           for (const id of body.ids) {
-            const f = library.pathOf(id)
+            const f = library.pathOf(pr.folder, id)
             if (!f) {
               failed.push({ id, message: 'That video is no longer there.' })
               continue
             }
-            const r = await uploads.addFromLaptop(f.path, f.name, proj)
+            if (uploads.list(pr.id).some((u) => u.origin === id)) {
+              failed.push({ id, name: f.name, message: 'Already in this project.' })
+              continue
+            }
+            const r = await uploads.addFromLaptop(f.path, f.name, pr.id, id)
             if (r.error) failed.push({ id, name: f.name, message: r.error })
             else added.push(r.id)
           }
-          log(`added ${added.length} laptop videos to ${proj || 'unsorted'}, ${failed.length} failed\n`)
+          log(`added ${added.length} laptop videos to ${pr.id}, ${failed.length} failed\n`)
           return send(res, 200, { added: added.length, failed })
         }
         case '/api/upload/delete': {

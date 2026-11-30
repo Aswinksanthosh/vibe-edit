@@ -263,22 +263,23 @@ function paintLibrary() {
   if (!shown.length) {
     const p = document.createElement('p')
     p.className = 'hint'
-    p.textContent = libFiles.length ? 'No video matches that name.' : 'No videos found in those folders.'
+    p.textContent = libFiles.length ? 'No video matches that name.' : 'No videos in the folder yet. Copy some there, then tap Refresh.'
     box.append(p)
   }
   for (const f of shown) {
     const row = document.createElement('button')
     row.type = 'button'
-    row.className = `clip-row${libSel.has(f.id) ? ' on' : ''}`
+    row.className = `clip-row${libSel.has(f.id) ? ' on' : ''}${f.added ? ' added' : ''}`
+    row.disabled = Boolean(f.added)
     const boxEl = document.createElement('span')
     boxEl.className = 'check'
-    boxEl.textContent = libSel.has(f.id) ? '✓' : ''
+    boxEl.textContent = f.added || libSel.has(f.id) ? '✓' : ''
     const text = document.createElement('span')
     text.className = 'clip-text'
     const name = document.createElement('span')
     name.textContent = f.name
     const small = document.createElement('small')
-    small.textContent = `${f.folder} · ${mb(f.size)} · ${when(f.at)}`
+    small.textContent = `${f.added ? 'Already in this project · ' : ''}${f.folder === 'Project folder' ? '' : `${f.folder} · `}${mb(f.size)} · ${when(f.at)}`
     text.append(name, small)
     row.append(boxEl, text)
     row.addEventListener('click', () => {
@@ -292,21 +293,28 @@ function paintLibrary() {
   $('plibadd').textContent = libSel.size ? `Add ${plural(libSel.size, 'video')}` : 'Add selected'
 }
 
-$('padd').addEventListener('click', async () => {
-  setSelecting(false)
-  $('padd-panel').hidden = false
-  $('plibinfo').textContent = 'Looking on the laptop...'
-  $('plibsearch').value = ''
-  libSel.clear()
+async function loadLibrary() {
+  $('plibinfo').textContent = 'Looking in the folder...'
   try {
-    const d = await api('/api/library/list')
+    const d = await api('/api/library/list', { project: cur.id })
     libFiles = d.files
-    $('plibinfo').textContent = `Looked in: ${d.folders.join(', ')}. ${plural(d.files.length, 'video')} found. The originals are never changed.`
+    libSel.clear()
+    $('plibwhere').textContent = d.where
+    const fresh = d.files.filter((f) => !f.added).length
+    $('plibinfo').textContent = d.files.length ? `${plural(d.files.length, 'video')} in the folder, ${fresh} not added yet. Your originals are never changed.` : 'No videos in the folder yet.'
     paintLibrary()
   } catch (err) {
     $('plibinfo').textContent = err.message
   }
+}
+
+$('padd').addEventListener('click', () => {
+  setSelecting(false)
+  $('padd-panel').hidden = false
+  $('plibsearch').value = ''
+  loadLibrary()
 })
+$('plibrefresh').addEventListener('click', loadLibrary)
 $('plibsearch').addEventListener('input', paintLibrary)
 $('plibclose').addEventListener('click', closeAdd)
 

@@ -70,3 +70,8 @@ h3 { font-size:.95rem; color:var(--dim); margin:18px 0 6px; font-weight:600; }
 .tabs { display:flex; gap:8px; margin:8px 0 6px; }
 .tabs button { flex:1; padding-inline:6px; }
 .tabs button[aria-selected="true"] { border-color:var(--accent); color:#fff; background:#2a1d12; }
+.path { font-family:ui-monospace, Consolas, monospace; font-size:.85rem; background:#0a0d12; border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:4px 0 8px; overflow-wrap:anywhere; user-select:all; }
+.clip-row.added { opacity:.55; }
+.clip-row.added .check { background:var(--ok); border-color:var(--ok); }
+#padd-panel .row input { flex:1; margin:0; }
+#padd-panel .row .small { flex:none; }

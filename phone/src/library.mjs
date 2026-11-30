@@ -1,23 +1,26 @@
 /**
- * The videos already on the laptop (for example ones sent from the phone with Quick Share), so a project can pick them
- * without uploading again. Only a few named folders are looked at, only video files, only real files (no shortcuts),
- * and a phone refers to a file by an id the laptop made up; it can never name a path.
+ * The videos you copied (for example over USB from your phone) into a project's own folder on the laptop,
+ * `Documents\VibeEdit\Projects\<project folder>`. Only that folder is looked at (plus any extra folders you list in
+ * the settings), only video files, only real files (no shortcuts), one level of sub-folders. The folder name comes
+ * from the project (made safe by projects.mjs), never from the phone, and the phone refers to a file by an id the
+ * laptop made up, never by a path.
  */
 
 import { createHash } from 'node:crypto'
-import { readdirSync, statSync } from 'node:fs'
+import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { EXTS } from './uploads.mjs'
 
-export const defaultFolders = (home = homedir()) => ['Downloads', 'Videos', 'Desktop', 'Pictures'].map((f) => join(home, f))
-const SKIP = new Set(['node_modules', 'appdata', '$recycle.bin', 'system volume information'])
+export const defaultBase = (home = homedir()) => join(home, 'Documents', 'VibeEdit', 'Projects')
 const idOf = (path) => createHash('sha1').update(path).digest('hex').slice(0, 12)
 
-export function createLibrary({ folders = defaultFolders(), maxDepth = 2, maxFiles = 400 } = {}) {
-  function scan() {
+export function createLibrary({ base = defaultBase(), extra = [], maxDepth = 1, maxFiles = 400 } = {}) {
+  const dirOf = (folder) => join(base, folder)
+
+  function scanOne(root, label) {
     const found = []
-    const walk = (dir, root, depth) => {
+    const walk = (dir, depth) => {
       let entries
       try {
         entries = readdirSync(dir, { withFileTypes: true })
@@ -28,24 +31,36 @@ export function createLibrary({ folders = defaultFolders(), maxDepth = 2, maxFil
         if (e.name.startsWith('.')) continue
         const full = join(dir, e.name)
         if (e.isDirectory()) {
-          if (depth < maxDepth && !SKIP.has(e.name.toLowerCase())) walk(full, root, depth + 1)
+          if (depth < maxDepth) walk(full, depth + 1)
         } else if (e.isFile() && EXTS.includes(e.name.slice(e.name.lastIndexOf('.')).toLowerCase())) {
           try {
             const st = statSync(full)
-            if (st.size > 0) found.push({ id: idOf(full), name: e.name, folder: basename(root), size: st.size, at: st.mtimeMs, path: full })
+            if (st.size > 0) found.push({ id: idOf(full), name: e.name, folder: label, size: st.size, at: st.mtimeMs, path: full })
           } catch {
             // vanished while scanning
           }
         }
       }
     }
-    for (const root of folders) walk(root, root, 0)
-    return found.sort((a, b) => b.at - a.at).slice(0, maxFiles)
+    walk(root, 0)
+    return found
   }
 
+  /** The videos of one project folder (and the extra folders, if any), newest first. */
+  const scan = (folder) => [...scanOne(dirOf(folder), 'Project folder'), ...extra.flatMap((f) => scanOne(f, basename(f)))].sort((a, b) => b.at - a.at).slice(0, maxFiles)
+
   /** What the phone sees: no paths. */
-  const list = () => scan().map(({ path, ...rest }) => rest)
-  /** The path for an id, only if the file is in the current listing. */
-  const pathOf = (id) => scan().find((f) => f.id === String(id)) ?? null
-  return { list, pathOf, folders: () => folders.map((f) => basename(f)) }
+  const list = (folder) => scan(folder).map(({ path, ...rest }) => rest)
+  /** The file for an id, only if it is in this project's current listing. */
+  const pathOf = (folder, id) => scan(folder).find((f) => f.id === String(id)) ?? null
+  /** Creates the project's folder so there is somewhere to copy videos to. */
+  const ensure = (folder) => {
+    try {
+      mkdirSync(dirOf(folder), { recursive: true })
+      return true
+    } catch {
+      return false
+    }
+  }
+  return { list, pathOf, ensure, where: dirOf, extraFolders: () => extra.map((f) => basename(f)) }
 }

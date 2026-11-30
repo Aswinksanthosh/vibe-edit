@@ -9,6 +9,15 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 export const FORMATS = { vertical: '9:16 vertical', horizontal: '16:9 horizontal', square: '1:1 square' }
 const MAX_PROJECTS = 100
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+
+/** A folder name for a project that is safe on Windows: no path characters, no reserved names, no trailing dots/spaces. */
+export function safeFolder(name) {
+  let f = String(name ?? '').replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, '').slice(0, 60).trim()
+  if (!f || /^\.+$/.test(f)) f = 'project'
+  if (RESERVED.test(f)) f = `${f}_`
+  return f
+}
 
 export function createProjects({ file, now = Date.now }) {
   const load = () => {
@@ -22,8 +31,13 @@ export function createProjects({ file, now = Date.now }) {
   const save = (list) => writeFileSync(file, JSON.stringify(list))
   const clean = (name) => String(name ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
 
-  const list = () => load().sort((a, b) => b.created - a.created)
-  const get = (id) => load().find((p) => p.id === String(id)) ?? null
+  // Older projects (made before folders existed) get the folder their name would have had.
+  const withFolder = (p) => ({ ...p, folder: p.folder || safeFolder(p.name) })
+  const list = () => load().sort((a, b) => b.created - a.created).map(withFolder)
+  const get = (id) => {
+    const p = load().find((x) => x.id === String(id))
+    return p ? withFolder(p) : null
+  }
 
   function create(name, format) {
     const n = clean(name)
@@ -32,9 +46,13 @@ export function createProjects({ file, now = Date.now }) {
     const all = load()
     if (all.length >= MAX_PROJECTS) return { error: 'Too many projects. Delete one first.' }
     if (all.some((p) => p.name.toLowerCase() === n.toLowerCase())) return { error: 'A project with that name already exists.' }
-    const p = { id: randomBytes(4).toString('hex'), name: n, format, created: now() }
+    // Each project has its own folder on the laptop; no two projects share one (compared without regard to capital letters).
+    const taken = new Set(all.map((x) => (x.folder || safeFolder(x.name)).toLowerCase()))
+    let folder = safeFolder(n)
+    for (let i = 2; taken.has(folder.toLowerCase()); i++) folder = `${safeFolder(n).slice(0, 54)} (${i})`
+    const p = { id: randomBytes(4).toString('hex'), name: n, format, folder, created: now() }
     save([...all, p])
-    return { project: p }
+    return { project: withFolder(p) }
   }
 
   function rename(id, name) {
@@ -45,8 +63,9 @@ export function createProjects({ file, now = Date.now }) {
     if (!p) return { error: 'Unknown project.' }
     if (all.some((x) => x.id !== p.id && x.name.toLowerCase() === n.toLowerCase())) return { error: 'A project with that name already exists.' }
     p.name = n
+    p.folder = p.folder || safeFolder(p.name) // the folder stays as it was: files may be in it
     save(all)
-    return { project: p }
+    return { project: withFolder(p) }
   }
 
   function remove(id) {

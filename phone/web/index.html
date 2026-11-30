@@ -76,9 +76,11 @@
 
     <div id="padd-panel" class="card" hidden>
       <button id="pphone" type="button" class="primary wide">Add a video from phone</button>
-      <h3>Videos on the laptop</h3>
+      <h3>Videos in this project's folder</h3>
+      <p class="hint small-hint">Copy your videos into this folder on the laptop (for example over a USB cable), then tap Refresh:</p>
+      <p id="plibwhere" class="path"></p>
       <p id="plibinfo" class="hint small-hint"></p>
-      <input id="plibsearch" type="search" autocomplete="off" placeholder="Search by name">
+      <div class="row"><input id="plibsearch" type="search" autocomplete="off" placeholder="Search by name"><button id="plibrefresh" type="button" class="small">Refresh</button></div>
       <div id="plib"></div>
       <div class="row">
         <button id="plibadd" type="button" class="primary" disabled>Add selected</button>

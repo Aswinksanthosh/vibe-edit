@@ -92,7 +92,7 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
     const m = read(id)
     return m ? { id: m.id, name: m.name, size: m.size, received: m.received, status: m.status } : null
   }
-  const list = (project) => all().filter((m) => project === undefined || (m.project ?? '') === project).sort((a, b) => b.created - a.created).map((m) => ({ id: m.id, name: m.name, size: m.size, received: m.received, status: m.status, at: m.created, project: m.project ?? '', source: m.source ?? 'phone' }))
+  const list = (project) => all().filter((m) => project === undefined || (m.project ?? '') === project).sort((a, b) => b.created - a.created).map((m) => ({ id: m.id, name: m.name, size: m.size, received: m.received, status: m.status, at: m.created, project: m.project ?? '', source: m.source ?? 'phone', origin: m.origin ?? '' }))
   const pathOf = (id) => {
     const m = read(id)
     return m && m.status === 'done' && existsSync(finalFile(m)) ? finalFile(m) : null
@@ -126,7 +126,7 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
 
   /** Adds a video that is already on the laptop. It is linked (no extra disk space) or, if that is not possible, copied.
    *  The original is never touched: deleting the project's video later removes only this link/copy. */
-  async function addFromLaptop(src, name, project) {
+  async function addFromLaptop(src, name, project, origin = '') {
     const { stem, ext } = cleanName(name)
     if (!EXTS.includes(ext)) return { error: 'Not a video type.' }
     let size
@@ -136,7 +136,7 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
       return { error: 'That file is gone.' }
     }
     if (size <= 0 || size > maxBytes) return { error: size <= 0 ? 'The file is empty.' : `That file is bigger than the limit (${Math.round(maxBytes / 1024 ** 3)} GB).` }
-    const m = { id: randomBytes(6).toString('hex'), name: `${stem}${ext}`, stem, ext, size, received: size, status: 'done', created: now(), project, source: 'laptop' }
+    const m = { id: randomBytes(6).toString('hex'), name: `${stem}${ext}`, stem, ext, size, received: size, status: 'done', created: now(), project, source: 'laptop', origin }
     try {
       link(src, finalFile(m))
     } catch {
