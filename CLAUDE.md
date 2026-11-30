@@ -10,6 +10,8 @@ The owner uses the Claude Pro plan and wants to spend as few tokens as possible.
 - Judge "good or bad" yourself from the report. The Notes line is only a rule-of-thumb hint, not a verdict. Be short and concrete: hook, pacing, script, audio.
 - Ask the owner short questions before building anything big; they prefer a back-and-forth over long guesses.
 
-Code: `vibe.py` (one file, standard library + yt-dlp + faster-whisper). Tests: `python -m unittest discover -s tests`. Windows files `*.cmd` stay ASCII with CRLF (`.gitattributes`).
+Code: `vibe.py` (one file, standard library + yt-dlp + faster-whisper). Tests: `python -m unittest discover -s tests`.
 
-Planned next steps: style sheet from 3-5 reference reports, silence/mistake cutting with ffmpeg, captions, zooms, music, and (last, optional) a phone page modelled on the owner's RemotePc project.
+Phone page (`phone/`, plain Node 20+, no npm packages, port 8802, Windows task `VibeEdit`): a paired phone sends a video link, the laptop runs `vibe analyze`, the phone shows the report. Rules: a phone may only send `http(s)` links to allow-listed video sites, never a path; the link goes to the command as one argument after `--`; one job at a time; page has no inline script/style, text only via `textContent`. `phone/src/{auth,net,fsutil,qr}.mjs` and `vendor/qrcode.mjs` come from the owner's RemotePc repo (credit in `THIRD-PARTY.md`; never edit the vendor file). The installer `install.ps1` cannot be run on Linux: say plainly when a change to it is untested. The owner does not want RemotePc itself changed from here. Windows files `*.cmd` stay ASCII with CRLF (`.gitattributes`).
+
+Planned next steps: style sheet from 3-5 reference reports, silence/mistake cutting with ffmpeg, captions, zooms, music. The phone page exists (see above); an optional "use my Firefox login" switch for Instagram and clip upload from the phone are not built yet.

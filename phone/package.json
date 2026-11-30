@@ -1,0 +1,7 @@
+{
+  "name": "vibe-edit-phone",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}

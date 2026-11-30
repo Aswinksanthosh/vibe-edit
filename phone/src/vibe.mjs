@@ -1,0 +1,108 @@
+/**
+ * The vibe-edit side of the hub: a phone sends a video LINK, the laptop runs `vibe analyze` on it and the
+ * phone reads the text report. Safety: only http(s) links to known video sites are accepted (never a file path,
+ * never a home-network address), the link goes to the command as one argument after `--`, one job at a time.
+ */
+
+import { randomBytes } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+export const DEFAULT_HOSTS = ['instagram.com', 'youtube.com', 'youtu.be', 'tiktok.com', 'facebook.com', 'fb.watch', 'x.com', 'twitter.com', 'vimeo.com', 'reddit.com']
+const LANGS = ['en', 'ml']
+const REPORT_ID = /^[0-9a-f]{8}$/
+
+export function checkUrl(raw, hosts = DEFAULT_HOSTS) {
+  const text = String(raw ?? '').trim()
+  if (!text || text.length > 500) return { error: 'Paste one video link.' }
+  let u
+  try {
+    u = new URL(text)
+  } catch {
+    return { error: 'That does not look like a link.' }
+  }
+  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) return { error: 'Only normal http(s) links work.' }
+  const h = u.hostname.toLowerCase()
+  if (!hosts.some((d) => h === d || h.endsWith(`.${d}`))) return { error: `Only these sites are allowed: ${hosts.join(', ')}.` }
+  return { url: u.href }
+}
+
+const lastLine = (chunk) => String(chunk).split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean).pop()?.slice(0, 120)
+
+/** `command` is the program and its leading arguments, e.g. [python.exe, vibe.py]. `dir` is the vibe-edit folder. */
+export function createVibe({ dir, command, hosts = DEFAULT_HOSTS, timeoutMs = 20 * 60_000, now = Date.now }) {
+  const jobs = new Map()
+  let running = null
+
+  const out = () => join(dir, 'out')
+  const available = () => existsSync(join(dir, 'vibe.py'))
+
+  function start(rawUrl, lang = 'en') {
+    const c = checkUrl(rawUrl, hosts)
+    if (c.error) return { error: c.error }
+    if (!LANGS.includes(lang)) return { error: 'Unknown language.' }
+    if (!available()) return { error: 'vibe-edit was not found next to the other projects. Clone it into the same folder and run its Install.cmd.' }
+    if (running) return { error: 'Another video is being analysed. Wait for it to finish.', busy: running }
+    const job = { id: randomBytes(6).toString('hex'), url: c.url, status: 'running', started: now(), progress: 'starting ...', report: '', error: '' }
+    jobs.set(job.id, job)
+    while (jobs.size > 20) jobs.delete(jobs.keys().next().value)
+    running = job.id
+    let stdout = ''
+    let stderr = ''
+    const finish = (ok, text) => {
+      if (job.status !== 'running') return
+      job.status = ok ? 'done' : 'error'
+      if (ok) job.report = stdout
+      else job.error = text
+      running = null
+      clearTimeout(timer)
+    }
+    let child
+    try {
+      child = spawn(command[0], [...command.slice(1), 'analyze', '--lang', lang, '--', c.url], { cwd: dir, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
+    } catch (e) {
+      finish(false, `Could not start: ${e.message}`)
+      return { id: job.id }
+    }
+    const timer = setTimeout(() => {
+      child.kill()
+      finish(false, 'Took too long (20 minutes) and was stopped.')
+    }, timeoutMs)
+    timer.unref?.()
+    child.stdout.on('data', (d) => (stdout += d))
+    child.stderr.on('data', (d) => {
+      stderr = (stderr + d).slice(-3000)
+      job.progress = lastLine(d) || job.progress
+    })
+    child.on('error', (e) => finish(false, `Could not start: ${e.message}. Run vibe-edit's Install.cmd first.`))
+    child.on('close', (code) => finish(code === 0 && stdout.trim().length > 0, (stderr.split(/\r?\n/).filter(Boolean).slice(-4).join('\n') || `Stopped with code ${code}.`).slice(0, 600)))
+    return { id: job.id }
+  }
+
+  const job = (id) => {
+    const j = jobs.get(String(id))
+    return j ? { id: j.id, url: j.url, status: j.status, seconds: Math.round((now() - j.started) / 1000), progress: j.progress, report: j.report, error: j.error } : null
+  }
+
+  function reports() {
+    let ids
+    try {
+      ids = readdirSync(out())
+    } catch {
+      return []
+    }
+    return ids
+      .filter((id) => REPORT_ID.test(id) && existsSync(join(out(), id, 'report.md')))
+      .map((id) => {
+        const file = join(out(), id, 'report.md')
+        return { id, title: (readFileSync(file, 'utf8').split('\n', 1)[0] || '').replace(/^#\s*/, '').slice(0, 100) || id, at: statSync(file).mtimeMs }
+      })
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 30)
+  }
+
+  const report = (id) => (REPORT_ID.test(String(id)) && existsSync(join(out(), String(id), 'report.md')) ? readFileSync(join(out(), String(id), 'report.md'), 'utf8') : null)
+
+  return { start, job, reports, report, available, running: () => (running ? jobs.get(running) : null) }
+}

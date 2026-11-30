@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+// Starts the Vibe Edit phone page. Exit 0 = another copy already runs (stop).
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createAuth } from '../src/auth.mjs'
+import { loadConfig, saveConfig } from '../src/config.mjs'
+import { appendLog } from '../src/fsutil.mjs'
+import { dataPaths } from '../src/paths.mjs'
+import { createApp } from '../src/server.mjs'
+import { DEFAULT_HOSTS, createVibe } from '../src/vibe.mjs'
+
+const paths = dataPaths()
+if (!existsSync(paths.config)) saveConfig(paths.config, {})
+const config = loadConfig(paths.config)
+const log = (line) => appendLog(paths.log, `${new Date().toISOString()} ${line}`)
+const projectDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..') // the vibe-edit folder (vibe.py lives here)
+const python = process.platform === 'win32' ? join(projectDir, '.venv', 'Scripts', 'python.exe') : 'python3'
+const vibe = createVibe({ dir: projectDir, command: [python, join(projectDir, 'vibe.py')], hosts: config.videoHosts.length ? config.videoHosts : DEFAULT_HOSTS })
+const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, log })
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') process.exit(0)
+  log(`server error: ${err.message}\n`)
+  process.exit(1)
+})
+server.listen(config.port, '0.0.0.0', () => log(`ready on port ${config.port}\n`))

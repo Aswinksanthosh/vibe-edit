@@ -1,6 +1,7 @@
-.venv/
 out/
+.venv/
 __pycache__/
 *.pyc
 cookies.txt
 *.cookies
+*.log
