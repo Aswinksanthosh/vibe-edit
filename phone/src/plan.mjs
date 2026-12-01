@@ -6,7 +6,7 @@
  *   | One  | Video 3 0:04-0:20 + 1:20-1:42    | I turn my laptop on from my phone.   |
  *
  * A video is "Video 4" / "V4" (its number in the project text, which is the natural name order) or its file name.
- * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill
+ * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | off   title: ZERO KEYBOARD
  * Nothing here touches a file: the caller gives the list of the project's videos, and only those can be named.
  */
 
@@ -15,7 +15,7 @@ export const VOICE_LABELS = {
   am_michael: 'American, male', am_adam: 'American, male (deeper)', am_eric: 'American, male', am_liam: 'American, male (younger)',
   am_onyx: 'American, male (low)', bm_george: 'British, male', bm_daniel: 'British, male', bm_lewis: 'British, male',
 }
-export const DEFAULTS = { voice: 'am_michael', speed: 1.0, sound: 'off', reframe: 'fit' }
+export const DEFAULTS = { voice: 'am_michael', speed: 1.0, sound: 'off', reframe: 'fit', captions: 'on', title: '' }
 const MAX_PARTS = 30
 const MAX_RANGES = 120
 const MAX_LINE = 400
@@ -61,11 +61,16 @@ export function parsePlan(text, videos, options = {}) {
     const line = i + 1
     const t = raw.trim()
     if (!t) return
-    const o = /^(?:[-*]\s*)?(voice|speed|sound|original sound|reframe|shape)\s*[:=]\s*(.+)$/i.exec(t)
+    const o = /^(?:[-*]\s*)?(voice|speed|sound|original sound|reframe|shape|captions|badges|step numbers|title)\s*[:=]\s*(.+)$/i.exec(t)
     if (o && !t.includes('|')) {
-      const k = o[1].toLowerCase().replace('original sound', 'sound')
+      const k = o[1].toLowerCase().replace('original sound', 'sound').replace('step numbers', 'badges')
       const v = clean(o[2]).toLowerCase()
-      if (k === 'voice') {
+      if (k === 'title') opt.title = titleText(clean(o[2]))
+      else if (k === 'captions' || k === 'badges') {
+        if (/^(on|yes|show|true)$/.test(v)) opt.captions = 'on'
+        else if (/^(off|no|hide|false)$/.test(v)) opt.captions = 'off'
+        else errors.push(`Line ${line}: ${k} must be "on" or "off".`)
+      } else if (k === 'voice') {
         if (VOICES.includes(v)) opt.voice = v
         else errors.push(`Line ${line}: unknown voice "${v}". Choose one of: ${VOICES.join(', ')}.`)
       } else if (k === 'speed') {
@@ -127,8 +132,12 @@ export function parsePlan(text, videos, options = {}) {
   if (parts.length > MAX_PARTS) errors.push(`That is ${parts.length} parts; the most is ${MAX_PARTS}.`)
   if (ranges > MAX_RANGES) errors.push(`That is ${ranges} time ranges; the most is ${MAX_RANGES}.`)
   if (errors.length) return { plan: null, errors: errors.slice(0, 12) }
-  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, parts }, errors: [] }
+  const on = opt.captions !== 'off'
+  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, badges: on, title: titleText(opt.title), parts }, errors: [] }
 }
+
+/** The on-screen title: letters, digits, spaces and a little punctuation, at most 40 characters. */
+export const titleText = (s) => String(s ?? '').replace(/[^\p{L}\p{N} !?'&:+-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40)
 
 /** A file name that is safe everywhere (letters, digits, spaces, dots, dashes only). */
 export const slug = (name) => String(name ?? '').normalize('NFKD').replace(/[^\w .()-]/g, '').replace(/\s+/g, ' ').trim().replace(/^[. ]+/, '').slice(0, 50).trim() || 'reel'

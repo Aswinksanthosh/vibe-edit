@@ -42,6 +42,7 @@ describe('reading the plan', () => {
     assert.deepEqual(plan.parts[3].ranges.map((r) => r.name), ['87199.mp4', '87204.mp4'], 'two ranges, two videos')
     assert.equal(plan.parts[2].ranges.length, 2)
     assert.deepEqual([plan.voice, plan.speed, plan.sound, plan.reframe], [DEFAULTS.voice, 1, 'off', 'fit'])
+    assert.deepEqual([plan.captions, plan.badges, plan.title], [true, true, ''], 'captions and step numbers are on by default')
   })
   test('"Video 3", "#3" and the file name all work, with or without the extension', () => {
     const txt = '| Video 3 0:10-0:20 | a |\n| #3 0:10-0:20 | b |\n| 87198.mp4 0:10-0:20 | c |\n| 87198 0:10-0:20 | d |\n| v3 10-20 | e |'
@@ -63,6 +64,15 @@ describe('reading the plan', () => {
     assert.deepEqual([page.voice, page.speed, page.sound, page.reframe, page.shape], ['am_liam', 0.9, 'quiet', 'fill', 'vertical'])
     assert.equal(parsePlan('voice: am_adam\n| Video 1 0:00-0:05 | hi |', videos, { voice: 'am_liam' }).plan.voice, 'am_adam')
     assert.equal(parsePlan('sound: Remove\n| Video 1 0:00-0:05 | hi |', videos, { sound: 'quiet' }).plan.sound, 'off')
+  })
+  test('captions can be switched off and a title set, in the text or from the page; the title is kept plain', () => {
+    const r = parsePlan('captions: off\ntitle: Zero <b>keyboard</b>!\n| Video 1 0:00-0:05 | hi |', videos).plan
+    assert.deepEqual([r.captions, r.badges, r.title], [false, false, 'Zero bkeyboardb!'])
+    const p = parsePlan('| Video 1 0:00-0:05 | hi |', videos, { captions: 'off', title: '{\\fs500} ZERO  KEYBOARD ' + 'x'.repeat(80) }).plan
+    assert.equal(p.captions, false)
+    assert.ok(p.title.length <= 40 && !/[{}\\]/.test(p.title), p.title)
+    assert.match(parsePlan('captions: maybe\n| Video 1 0:00-0:05 | hi |', videos).errors[0], /"on" or "off"/)
+    assert.equal(parsePlan('step numbers: off\n| Video 1 0:00-0:05 | hi |', videos).plan.badges, false)
   })
   test('mistakes are reported with their line number and a plain explanation; nothing is made', () => {
     const cases = [
@@ -183,6 +193,7 @@ describe('plan and voice routes', () => {
     assert.ok(args[2].includes('plans') && args[2].endsWith('.json'))
     const plan = JSON.parse(readFileSync(args[2], 'utf8'))
     assert.deepEqual([plan.voice, plan.speed, plan.sound, plan.reframe, plan.shape, plan.name], ['bm_george', 1.1, 'quiet', 'fit', 'vertical', 'Phantom: Reel!'])
+    assert.deepEqual([plan.captions, plan.badges, plan.title], [true, true, ''])
     assert.equal(plan.parts[0].ranges[0].file, uploads.pathOf(uploads.list(p1.id).find((u) => u.name === 'Part 2.mp4').id))
     assert.deepEqual(plan.parts[1].ranges.map((x) => [x.name, x.start, x.end]), [['Part 1.mp4', 0, 10], ['Part 1.mp4', 20, 30]])
   })

@@ -226,6 +226,8 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
             speed: Number(body.speed) >= 0.8 && Number(body.speed) <= 1.3 ? Number(body.speed) : undefined,
             sound: body.sound === 'quiet' ? 'quiet' : body.sound === 'off' ? 'off' : undefined,
             reframe: body.reframe === 'fill' ? 'fill' : body.reframe === 'fit' ? 'fit' : undefined,
+            captions: body.captions === 'off' ? 'off' : body.captions === 'on' ? 'on' : undefined,
+            title: typeof body.title === 'string' ? body.title : undefined,
             shape: pr.format,
           })
           if (!plan) return send(res, 400, { error: errors[0], errors })

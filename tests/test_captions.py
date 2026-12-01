@@ -1,0 +1,116 @@
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import captions as c  # noqa: E402
+
+MARKS = [{"text": "My rule is simple: I never touch the keyboard.", "start": 0.0, "end": 3.0}, {"text": "Not to start, record, upload, or shut down.", "start": 3.15, "end": 6.0}]
+
+
+def parts():
+    return [
+        {"label": "Hook", "start": 0.0, "end": 6.35, "marks": MARKS},
+        {"label": "1. Power on", "start": 6.35, "end": 10.0, "marks": [{"text": "I turn my laptop on from my phone.", "start": 0.0, "end": 3.0}]},
+        {"label": "2. Control", "start": 10.0, "end": 14.0, "marks": [{"text": "Everything starts by itself!", "start": 0.0, "end": 2.5}]},
+    ]
+
+
+def dialogues(ass, layer=None):
+    out = []
+    for line in ass.splitlines():
+        m = re.match(r"Dialogue: (\d+),([\d:.]+),([\d:.]+),(\w+),,0,0,0,,(.*)", line)
+        if m and (layer is None or int(m.group(1)) == layer):
+            def sec(t):
+                h, mi, s = t.split(":")
+                return int(h) * 3600 + int(mi) * 60 + float(s)
+            out.append((sec(m.group(2)), sec(m.group(3)), m.group(4), m.group(5)))
+    return out
+
+
+class Basics(unittest.TestCase):
+    def test_time_format(self):
+        self.assertEqual(c.ass_time(0), "0:00:00.00")
+        self.assertEqual(c.ass_time(61.5), "0:01:01.50")
+        self.assertEqual(c.ass_time(3661.25), "1:01:01.25")
+        self.assertEqual(c.ass_time(-5), "0:00:00.00")
+
+    def test_text_cannot_carry_styling_codes(self):
+        self.assertEqual(c.safe("a {\\fs500} b\\N c\n d"), "a (/fs500) b/N c d")
+        self.assertNotIn("{", c.safe("{x}"))
+        self.assertNotIn("\\", c.safe("x\\y"))
+
+    def test_words_are_timed_inside_their_sentence_in_order(self):
+        w = c.words_with_times(MARKS, 10.0)
+        self.assertEqual([x["text"] for x in w][:4], ["My", "rule", "is", "simple"])
+        self.assertAlmostEqual(w[0]["start"], 10.0)
+        self.assertAlmostEqual(w[-1]["end"], 16.0)
+        self.assertTrue(all(a["end"] <= b["start"] + 1e-9 for a, b in zip(w, w[1:])))
+        self.assertTrue(all(x["end"] > x["start"] for x in w))
+        self.assertEqual(c.words_with_times([{"text": "...", "start": 0, "end": 1}], 0), [])
+
+    def test_chunks_are_short_and_end_at_sentence_ends(self):
+        w = c.words_with_times(MARKS, 0)
+        ch = c.chunks(w)
+        self.assertTrue(all(len(x) <= c.MAX_CHUNK_WORDS for x in ch))
+        self.assertTrue(all(len(" ".join(y["text"] for y in x)) <= c.MAX_CHUNK_CHARS or len(x) == 1 for x in ch))
+        self.assertEqual([y["text"] for x in ch for y in x], [y["text"] for y in w], "no word lost or repeated")
+        for x in ch[:-1]:
+            if re.search(r"[.!?]$", x[-1]["text"]):
+                continue
+            self.assertFalse(any(re.search(r"[.!?]$", y["text"]) for y in x[:-1]), "a sentence end only at the end of a chunk")
+
+    def test_step_numbers_come_from_the_labels(self):
+        self.assertEqual(c.step_numbers(["Hook", "1. Power on", "3b. Payoff", "End", "10 Last"]), ([None, 1, 3, None, 10], 10))
+        self.assertEqual(c.step_numbers(["Hook", "End"]), ([None, None], 0))
+
+
+class Ass(unittest.TestCase):
+    def test_file_has_the_sections_the_size_and_the_font(self):
+        a = c.build_ass(parts(), (1080, 1920), title="Zero keyboard")
+        for must in ("[Script Info]", "PlayResX: 1080", "PlayResY: 1920", "[V4+ Styles]", "Style: Cap,Anton,", "Style: Badge,Anton,", "Style: Title,Anton,", "[Events]"):
+            self.assertIn(must, a)
+
+    def test_title_only_in_the_first_part_badges_only_on_numbered_parts(self):
+        d = dialogues(c.build_ass(parts(), (1080, 1920), title="Zero keyboard"))
+        titles = [x for x in d if x[2] == "Title"]
+        badges = [x for x in d if x[2] == "Badge"]
+        self.assertEqual(len(titles), 1)
+        self.assertEqual((titles[0][0], titles[0][1]), (0.0, 6.35))
+        self.assertIn("ZERO KEYBOARD", titles[0][3])
+        self.assertEqual([re.sub(r"\{.*?\}", "", b[3]) for b in badges], ["STEP 1/2", "STEP 2/2"])
+        self.assertEqual([(b[0], b[1]) for b in badges], [(6.35, 10.0), (10.0, 14.0)])
+
+    def test_one_caption_at_a_time_never_overlapping(self):
+        d = sorted(dialogues(c.build_ass(parts(), (1080, 1920)), layer=0))
+        self.assertGreater(len(d), 10)
+        for a, b in zip(d, d[1:]):
+            self.assertLessEqual(a[1], b[0] + 1e-6, f"{a} overlaps {b}")
+        self.assertTrue(all(x[1] > x[0] for x in d))
+
+    def test_the_spoken_word_is_highlighted_and_text_is_uppercase(self):
+        d = dialogues(c.build_ass(parts(), (1080, 1920)), layer=0)
+        first = d[0][3]
+        self.assertIn("{\\c&H0000D7FF&}MY{\\c&H00FFFFFF&}", first)
+        self.assertNotRegex(re.sub(r"\{.*?\}", "", " ".join(x[3] for x in d)), r"[a-z]")
+
+    def test_hostile_text_cannot_add_styling(self):
+        p = parts()
+        p[0]["marks"] = [{"text": "Hello {\\fs999} world\\N{\\an5}!", "start": 0, "end": 2}]
+        a = c.build_ass(p, (1080, 1920), title="{\\fs500}Title")
+        self.assertNotIn("fs999", a.replace("/fs999", ""))
+        self.assertNotIn("fs500", a.replace("/fs500", ""))
+        self.assertNotIn("\\an5", a)
+
+    def test_switches_and_shapes(self):
+        self.assertEqual(dialogues(c.build_ass(parts(), (1080, 1920), captions=False), layer=0), [])
+        self.assertEqual([x for x in dialogues(c.build_ass(parts(), (1080, 1920), badges=False)) if x[2] == "Badge"], [])
+        v = c.build_ass(parts(), (1080, 1920))
+        hz = c.build_ass(parts(), (1920, 1080))
+        self.assertNotEqual(re.search(r"Style: Cap,.*", v).group(0), re.search(r"Style: Cap,.*", hz).group(0))
+        self.assertIn("PlayResX: 1920", hz)
+
+
+if __name__ == "__main__":
+    unittest.main()

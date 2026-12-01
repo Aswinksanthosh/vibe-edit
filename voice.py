@@ -133,17 +133,28 @@ def split_sentences(text: str) -> list[str]:
     return out
 
 
-def synth_text(text: str, voice: str, speed: float, progress: Progress):
-    """Speech for one line of script: (float32 samples, sample rate)."""
+def synth_timed(text: str, voice: str, speed: float, progress: Progress):
+    """Speech for one line of script: (float32 samples, sample rate, marks). `marks` lists each sentence with its start and end
+    in seconds inside the line, which is how the captions are timed to the voice."""
     import numpy as np  # type: ignore
 
     if voice not in VOICES:
         raise VoiceError(f"Unknown voice {voice}. Choose one of: {', '.join(VOICES)}")
     k = load_engine(progress)
     lang = "en-gb" if voice.startswith("b") else "en-us"
-    pieces, sr = [], 24000
+    pieces, marks, sr, at = [], [], 24000, 0
     for sentence in split_sentences(text) or [text]:
         samples, sr = k.create(sentence, voice=voice, speed=float(speed), lang=lang)
-        pieces.append(np.asarray(samples, dtype=np.float32))
-        pieces.append(np.zeros(int(sr * GAP_SECONDS), dtype=np.float32))
-    return (np.concatenate(pieces[:-1]) if pieces else np.zeros(1, dtype=np.float32)), sr
+        samples = np.asarray(samples, dtype=np.float32)
+        marks.append({"text": sentence, "start": at / sr, "end": (at + len(samples)) / sr})
+        gap = np.zeros(int(sr * GAP_SECONDS), dtype=np.float32)
+        pieces += [samples, gap]
+        at += len(samples) + len(gap)
+    audio = np.concatenate(pieces[:-1]) if pieces else np.zeros(1, dtype=np.float32)
+    return audio, sr, marks
+
+
+def synth_text(text: str, voice: str, speed: float, progress: Progress):
+    """Speech for one line of script: (float32 samples, sample rate)."""
+    samples, sr, _ = synth_timed(text, voice, speed, progress)
+    return samples, sr

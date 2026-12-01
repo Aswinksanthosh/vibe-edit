@@ -226,6 +226,33 @@ class Rendering(unittest.TestCase):
         res = render.render(p, self.dir / "trim", "r", lambda *a: None, synth=fake_synth)
         self.assertAlmostEqual(res["parts"][0]["source_seconds"], 2.0, delta=0.2)
 
+    def test_captions_step_numbers_and_title_are_burned_into_the_picture(self):
+        def with_marks(text, voice_id, speed, progress):
+            samples, sr = fake_synth(text, voice_id, speed, progress)
+            return samples, sr, [{"text": text, "start": 0.0, "end": len(samples) / sr}]
+
+        base = self.plan()
+        base["parts"][1]["label"] = "1. Two ranges"
+        plain = render.render({**base, "captions": False, "badges": False}, self.dir / "cap_off", "r", lambda *a: None, synth=with_marks)
+        loud = render.render({**base, "title": "Zero keyboard"}, self.dir / "cap_on", "r", lambda *a: None, synth=with_marks)
+        self.assertAlmostEqual(plain["seconds"], loud["seconds"], delta=0.3)
+        _, v, a = self.info(loud["file"])
+        self.assertEqual((v["width"], v["height"]), (1080, 1920))
+        self.assertEqual(a["codec_name"], "aac")
+
+        def region(path, t, crop):
+            r = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-vf", f"crop={crop},scale=64:-1,format=gray", "-f", "rawvideo", "-"], capture_output=True)
+            return np.frombuffer(r.stdout, dtype=np.uint8).astype(float)
+
+        # the caption zone (lower middle) and the title zone (top) differ when burned in, and are the same picture without
+        cap_zone = "1080:420:0:900"
+        top_zone = "1080:300:0:150"
+        self.assertGreater(np.abs(region(plain["file"], 1.0, cap_zone) - region(loud["file"], 1.0, cap_zone)).mean(), 3)
+        self.assertGreater(np.abs(region(plain["file"], 1.0, top_zone) - region(loud["file"], 1.0, top_zone)).mean(), 3, "the title")
+        t_badge = loud["parts"][0]["slot_seconds"] + 1.0  # inside part 2, which is "1. Two ranges"
+        badge_zone = "460:150:310:170"  # where the small "STEP 1/2" box is
+        self.assertGreater(np.abs(region(plain["file"], t_badge, badge_zone) - region(loud["file"], t_badge, badge_zone)).mean(), 8, "the step badge")
+
     def test_an_empty_plan_is_refused(self):
         with self.assertRaises(render.RenderError):
             render.render(self.plan(parts=[]), self.dir / "none", "r", lambda *a: None, synth=fake_synth)

@@ -14,8 +14,10 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
+import captions as captions_mod
 import voice as voice_mod
 
+FONT_DIR = Path(__file__).resolve().parent / "assets" / "fonts"
 SHAPES = {"vertical": (1080, 1920), "horizontal": (1920, 1080), "square": (1080, 1080)}
 PART_GAP = 0.35  # breathing room after each voice line (seconds)
 LAST_GAP = 0.6
@@ -35,8 +37,8 @@ def ff(*args: str) -> list[str]:
     return [exe, "-hide_banner", "-loglevel", "error", "-y", *args]
 
 
-def run(cmd: list[str], what: str) -> None:
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+def run(cmd: list[str], what: str, cwd: Path | None = None) -> None:
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(cwd) if cwd else None)
     if p.returncode != 0:
         raise RenderError(f"{what} failed: {p.stderr.strip()[-400:]}")
 
@@ -121,7 +123,7 @@ def unique_name(out_dir: Path, base: str) -> Path:
 
 def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=None) -> dict:
     """Makes the video. Returns {"file": Path, "seconds": float, "parts": [...]}."""
-    synth = synth or voice_mod.synth_text
+    synth = synth or voice_mod.synth_timed
     parts = plan["parts"]
     if not parts:
         raise RenderError("The plan has no parts.")
@@ -150,11 +152,13 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         import soundfile as sf  # type: ignore
 
         # 2. the voice, one line at a time
-        voice_chunks, targets, voice_secs = [], [], []
+        voice_chunks, targets, voice_secs, all_marks = [], [], [], []
         for i, part in enumerate(parts):
             progress(15 + 25 * i / len(parts), f"Speaking part {i + 1} of {len(parts)}")
-            samples, sr = synth(part["text"], vname, speed, progress)
+            got = synth(part["text"], vname, speed, progress)
+            samples, sr = got[0], got[1]
             vs = len(samples) / sr
+            all_marks.append(got[2] if len(got) > 2 else [{"text": part["text"], "start": 0.0, "end": vs}])
             gap = LAST_GAP if i == len(parts) - 1 else PART_GAP
             voice_secs.append(vs)
             targets.append(vs + gap)
@@ -191,7 +195,30 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
             audio_graph = "[1:a]aresample=48000,aformat=channel_layouts=stereo[v];[2:a]volume=0.12[b];[v][b]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
         else:
             audio_graph = "[1:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
-        run(ff(*cmd_in, "-filter_complex", audio_graph, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)), "Joining the parts")
+        use_captions = plan.get("captions", True)
+        use_badges = plan.get("badges", True)
+        title = str(plan.get("title") or "")
+        burn = use_captions or use_badges or bool(title)
+        if burn:
+            starts = [sum(targets[:i]) for i in range(len(targets))]
+            timed = [{"label": parts[i].get("label", ""), "start": starts[i], "end": starts[i] + targets[i], "marks": all_marks[i]} for i in range(len(parts))]
+            (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges), encoding="utf-8")
+            fonts = work / "fonts"
+            fonts.mkdir()
+            for f in FONT_DIR.glob("*.ttf"):
+                shutil.copy(f, fonts / f.name)
+            # relative file names, run inside the work folder: no drive letters or colons in the filter text (Windows-safe)
+            vgraph = "[0:v]ass=captions.ass:fontsdir=fonts[vout];"
+            vcodec = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"]
+        else:
+            vgraph = "[0:v]null[vout];"
+            vcodec = ["-c:v", "copy"]
+        if not burn:
+            vgraph = ""
+        graph = vgraph + audio_graph
+        vmap = "[vout]" if burn else "0:v"
+        progress(90, "Adding captions and encoding" if burn else "Joining everything")
+        run(ff(*cmd_in, "-filter_complex", graph, "-map", vmap, "-map", "[a]", *vcodec, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)), "Joining the parts", cwd=work)
         total = probe(str(out))["duration"]
         progress(98, "Done")
         return {"file": out, "seconds": total, "parts": results, "size": (w, h)}

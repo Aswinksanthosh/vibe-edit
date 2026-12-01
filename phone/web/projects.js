@@ -500,7 +500,7 @@ $('planmake').addEventListener('click', async () => {
   $('planinfo').textContent = ''
   vSay('Checking the plan...')
   try {
-    const r = await api('/api/plan/render', { project: cur.id, text, voice: $('planvoice').value || undefined, sound: $('plansound').value, speed: Number($('planspeed').value), reframe: $('planframe').value })
+    const r = await api('/api/plan/render', { project: cur.id, text, voice: $('planvoice').value || undefined, sound: $('plansound').value, speed: Number($('planspeed').value), reframe: $('planframe').value, captions: $('plancaps').value, title: $('plantitle').value.trim() || undefined })
     vSay(`Making the video from ${plural(r.parts, 'part')}...`)
     $('vbar').value = 0
     $('vstep').textContent = 'Starting'
