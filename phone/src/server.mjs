@@ -24,7 +24,7 @@ import { isAllowedAddress } from './net.mjs'
 import { rangeOf } from './exports.mjs'
 import { FORMATS } from './projects.mjs'
 import { buildBrief, cleanReport, reportKey } from './brief.mjs'
-import { letterOf, makeIcon } from './icon.mjs'
+import { iconText, makeIcon } from './icon.mjs'
 import { readLaptop } from './laptop.mjs'
 import { themeCss } from './themes.mjs'
 import { OWN_VOICE, VOICES, VOICE_LABELS, parsePlan, slug } from './plan.mjs'
@@ -129,7 +129,7 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, shots = nul
         const iconSize = { '/icon-192.png': 192, '/icon-512.png': 512, '/apple-touch-icon.png': 180 }[url.pathname]
         if (iconSize) {
           const l = laptop()
-          return send(res, 200, makeIcon(iconSize, l.theme.accent, l.theme.bg, letterOf(l.name)), 'image/png')
+          return send(res, 200, makeIcon(iconSize, l.theme.accent, l.theme.bg, iconText(l.name)), 'image/png')
         }
         if (url.pathname === '/manifest.webmanifest') {
           const key = url.searchParams.get('k') ?? ''

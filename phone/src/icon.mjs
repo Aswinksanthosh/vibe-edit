@@ -47,16 +47,24 @@ const chunk = (type, data) => {
   return out
 }
 
-/** The letter shown for a laptop name: its first letter or digit (V when there is none). */
-export const letterOf = (name) => (String(name).match(/[A-Za-z0-9]/)?.[0] ?? 'V').toUpperCase()
+/** The letters shown for a laptop name: a short name (up to 3 letters or digits, like TUF or ROG) as it is, otherwise the initials of its words (at most 3), otherwise its first letter (V when there is none). */
+export function iconText(name) {
+  const clean = String(name).replace(/[^A-Za-z0-9 ]/g, ' ').trim()
+  const squashed = clean.replace(/\s+/g, '')
+  if (!squashed) return 'V'
+  if (squashed.length <= 3) return squashed.toUpperCase()
+  const words = clean.split(/\s+/).filter(Boolean)
+  return (words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 3) : squashed[0]).toUpperCase()
+}
 
-/** A square PNG of `size` pixels: the accent colour fills a rounded square, the letter is dark on top of it. */
-export function makeIcon(size, accent, bg, letter) {
+/** A square PNG of `size` pixels: the accent colour fills a rounded square, the text (up to 3 characters) is dark on top of it. */
+export function makeIcon(size, accent, bg, text) {
   const [ar, ag, ab] = rgb(accent)
   const [br, bgc, bb] = rgb(bg)
-  const glyph = G[letter] ?? G.V
-  const cell = Math.floor((size * 0.56) / 7)
-  const gw = cell * 5
+  const chars = [...String(text).slice(0, 3)].map((c) => G[c] ?? G.V)
+  const n = chars.length || 1
+  const cell = Math.max(1, Math.floor(Math.min((size * 0.72) / (6 * n - 1), (size * 0.56) / 7)))
+  const gw = cell * (6 * n - 1)
   const gh = cell * 7
   const gx = Math.floor((size - gw) / 2)
   const gy = Math.floor((size - gh) / 2)
@@ -77,7 +85,8 @@ export function makeIcon(size, accent, bg, letter) {
           if (dx * dx + dy * dy <= radius * radius) inside++
           const lx = Math.floor((px - gx) / cell)
           const ly = Math.floor((py - gy) / cell)
-          if (lx >= 0 && lx < 5 && ly >= 0 && ly < 7 && glyph[ly][lx] === '#') ink++
+          const ci = Math.floor(lx / 6)
+          if (lx >= 0 && ly >= 0 && ly < 7 && ci < n && lx % 6 < 5 && chars[ci][ly][lx % 6] === '#') ink++
         }
       }
       const total = SS * SS
