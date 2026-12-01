@@ -137,3 +137,28 @@ class SpicyAndBadge(unittest.TestCase):
             if line.startswith("Dialogue: 0"):
                 self.assertLessEqual(len(re.sub(r"\{[^}]*\}", "", line.split(",,0,0,0,,", 1)[1]).split()), 2)
         self.assertEqual(c.safe("{\\fs999}x"), "(/fs999)x")
+
+
+class KeyWordsAndOwnCaption(unittest.TestCase):
+    marks = [{"text": "Step three saves me hours, and I never record boring gameplay anymore", "start": 0, "end": 5}]
+
+    def test_key_words_style_shows_only_a_few_loud_words_not_the_whole_script(self):
+        p = [{"label": "", "start": 0, "end": 6, "marks": self.marks}]
+        ass = c.build_ass(p, (1080, 1920), style="keywords")
+        shown = [re.sub(r"\{[^}]*\}", "", l.split(",,0,0,0,,", 1)[1]) for l in ass.splitlines() if l.startswith("Dialogue: 0")]
+        self.assertTrue(1 <= len(shown) <= 5, shown)
+        self.assertIn("HOURS", shown)
+        self.assertNotIn("SAVES ME HOURS", shown)
+        self.assertNotIn("AND", shown)
+        for a, b in zip(shown, shown[1:]):
+            self.assertEqual(len(a.split()), 1)
+
+    def test_the_owners_own_caption_replaces_the_spoken_words_for_that_part(self):
+        p = [{"label": "", "start": 0, "end": 6, "marks": self.marks, "caption": "No keyboard. Ever."}]
+        for style in ("classic", "spicy", "keywords"):
+            ass = c.build_ass(p, (1080, 1920), style=style)
+            body = [l for l in ass.splitlines() if l.startswith("Dialogue: 0")]
+            self.assertEqual(len(body), 1, style)
+            self.assertIn("NO KEYBOARD. EVER.", body[0])
+        hostile = c.build_ass([{**p[0], "caption": "{\\fs500}boo"}], (1080, 1920))
+        self.assertNotIn("\\fs500", hostile)

@@ -7,7 +7,7 @@
  *
  * A part can also show phone screenshots at the side of a landscape video: "Video 4 0:41-1:10 + Shot 2" (Shot 1, 2... in the order they were added).
  * A video is "Video 4" / "V4" (its number in the project text, which is the natural name order) or its file name.
- * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | spicy | off   title: ZERO KEYBOARD   shape: vertical | horizontal | square
+ * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | spicy | keywords | off   title: ZERO KEYBOARD   shape: vertical | horizontal | square
  * Nothing here touches a file: the caller gives the list of the project's videos, and only those can be named.
  */
 
@@ -75,7 +75,8 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
         else errors.push(`Line ${line}: shape must be vertical, horizontal or square.`)
       } else if (k === 'title') opt.title = titleText(clean(o[2]))
       else if (k === 'captions' || k === 'badges') {
-        if (/^(spicy|extra spicy|hot)$/.test(v) && k === 'captions') opt.captions = 'spicy'
+        if (/^(keywords|key words|highlights)$/.test(v) && k === 'captions') opt.captions = 'keywords'
+        else if (/^(spicy|extra spicy|hot)$/.test(v) && k === 'captions') opt.captions = 'spicy'
         else if (/^(on|yes|show|true)$/.test(v)) opt.captions = 'on'
         else if (/^(off|no|hide|false)$/.test(v)) opt.captions = 'off'
         else errors.push(`Line ${line}: ${k} must be "on" or "off".`)
@@ -104,8 +105,11 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
     let label = ''
     let sources
     let script
-    if (cells.length >= 3) [label, sources, ...script] = cells
+    let caption = ''
+    if (cells.length >= 4) [label, sources, ...script] = cells.slice(0, -1) // a 4th column is the part's own on-screen caption
+    else if (cells.length >= 3) [label, sources, ...script] = cells
     else [sources, ...script] = cells
+    if (cells.length >= 4) caption = clean(cells[cells.length - 1]).slice(0, 60)
     script = clean(script.join(' | '))
     const pieces = sources.split(/\s*(?:\+|;|&|\band\b)\s*/i).map((p) => p.trim()).filter(Boolean)
     if (!pieces.length || !pieces.some((p) => RANGE.test(p))) return // a header row or a separator row
@@ -114,7 +118,7 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
       errors.push(`Line ${line}: the voice-over line is too long (over ${MAX_LINE} letters). Split it into two parts.`)
       return
     }
-    const part = { label: clean(label) || String(parts.length + 1), text: script, ranges: [], shots: [] }
+    const part = { label: clean(label) || String(parts.length + 1), text: script, caption, ranges: [], shots: [] }
     let current = null
     for (const piece of pieces) {
       const sh = SHOT.exec(piece)
@@ -149,7 +153,7 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
   if (ranges > MAX_RANGES) errors.push(`That is ${ranges} time ranges; the most is ${MAX_RANGES}.`)
   if (errors.length) return { plan: null, errors: errors.slice(0, 12) }
   const on = opt.captions !== 'off'
-  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, captionStyle: opt.captions === 'spicy' ? 'spicy' : 'classic', badges: on, title: titleText(opt.title), parts }, errors: [] }
+  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, captionStyle: ['spicy', 'keywords'].includes(opt.captions) ? opt.captions : 'classic', badges: on, title: titleText(opt.title), parts }, errors: [] }
 }
 
 /** The on-screen title: letters, digits, spaces and a little punctuation, at most 40 characters. */

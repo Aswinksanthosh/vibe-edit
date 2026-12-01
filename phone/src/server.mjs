@@ -251,7 +251,7 @@ export function createApp({ config, auth, vibe, shots = null, uploads = null, ex
             speed: Number(body.speed) >= 0.8 && Number(body.speed) <= 1.3 ? Number(body.speed) : undefined,
             sound: body.sound === 'quiet' ? 'quiet' : body.sound === 'off' ? 'off' : undefined,
             reframe: body.reframe === 'fill' ? 'fill' : body.reframe === 'fit' ? 'fit' : undefined,
-            captions: ['off', 'on', 'spicy'].includes(body.captions) ? body.captions : undefined,
+            captions: ['off', 'on', 'spicy', 'keywords'].includes(body.captions) ? body.captions : undefined,
             title: typeof body.title === 'string' ? body.title : undefined,
             shape: ['vertical', 'horizontal', 'square'].includes(body.shape) ? body.shape : pr.format,
           }, shots && shots.list ? shots.list(pr.id).map((s) => ({ ...s, path: shots.pathOf(s.id) })).filter((s) => s.path) : [])

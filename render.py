@@ -273,7 +273,7 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         burn = use_captions or use_badges or bool(title)
         if burn:
             starts = [sum(targets[:i]) for i in range(len(targets))]
-            timed = [{"label": parts[i].get("label", ""), "start": starts[i], "end": starts[i] + targets[i], "marks": all_marks[i]} for i in range(len(parts))]
+            timed = [{"label": parts[i].get("label", ""), "start": starts[i], "end": starts[i] + targets[i], "marks": all_marks[i], "caption": parts[i].get("caption", "")} for i in range(len(parts))]
             (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges, style=str(plan.get("captionStyle", "classic"))), encoding="utf-8")
             fonts = work / "fonts"
             fonts.mkdir()

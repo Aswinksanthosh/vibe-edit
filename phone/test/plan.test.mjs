@@ -118,6 +118,11 @@ describe('reading the plan', () => {
     assert.equal(parsePlan(row, videos).plan.captionStyle, 'classic')
     assert.equal(parsePlan('captions: off\n' + row, videos).plan.captions, false)
   })
+  test('a 4th column is the part\'s own on-screen caption; key words captions can be chosen', () => {
+    const r = parsePlan('captions: keywords\n| Hook | Video 1 0:00-0:05 | I never touch it | NO KEYBOARD |\n| Two | Video 1 0:05-0:09 | Just talking |', videos).plan
+    assert.equal(r.captionStyle, 'keywords')
+    assert.deepEqual(r.parts.map((p) => [p.text, p.caption]), [['I never touch it', 'NO KEYBOARD'], ['Just talking', '']])
+  })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]
     assert.match(parsePlan('| clip 0:00-0:05 | hi |', vs).errors[0], /more than one video/)

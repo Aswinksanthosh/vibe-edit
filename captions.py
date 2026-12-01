@@ -84,13 +84,32 @@ def is_punch(word: str) -> bool:
     return t in PUNCH or bool(re.search(r"\d", t))
 
 
+STOP = set("a an the and or but so if then than that this these those is are was were be been am do does did have has had i me my we our you your he she it its they them their to of in on at for with from by as not no yes just very really also too can will would should could there here what when where which who how all any some more most about into out up down over under again".split()) - PUNCH
+
+
+def key_words(words: list[dict]) -> list[dict]:
+    """Only the words worth showing: loud words, numbers and long meaningful words, never closer together than half a second."""
+    out: list[dict] = []
+    for w in words:
+        t = w["text"].lower()
+        if t in STOP or len(t) < 3 and not re.search(r"\d", t):
+            continue
+        if not (is_punch(t) or len(t) >= 7):
+            continue
+        if out and w["start"] < out[-1]["start"] + 0.5:
+            continue
+        out.append(w)
+    return out
+
+
 def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", captions: bool = True, badges: bool = True, style: str = "classic") -> str:
     """parts: [{label, start, end, marks}] with times in the final video (seconds). style: "classic" or "spicy" (bigger, one or two words at a
     time, each word pops in a new colour, and words like never/free/hours/numbers are shown in loud red)."""
     w, h = size
     vertical = h > w
-    spicy = style == "spicy"
-    cap_size = int(min(w, h) * (0.135 if spicy else 0.105))  # sized by the short side, so a wide frame does not get giant letters
+    spicy = style in ("spicy", "keywords")
+    keywords = style == "keywords"
+    cap_size = int(min(w, h) * (0.17 if keywords else 0.135 if spicy else 0.105))  # sized by the short side, so a wide frame does not get giant letters
     cap_margin = int(h * (0.30 if vertical else 0.14))
     top_margin = int(h * (0.10 if vertical else 0.06))
     badge_margin = top_margin + (int(cap_size * 1.35) if title else 0)  # below the title, not behind it
@@ -120,6 +139,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             mv = badge_margin if (title and i == 0) else 0  # under the title while the title is up (0 = the style's own margin)
             lines.append(f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,{mv},,{{\\fad(100,100)}}STEP {steps[i]}/{total}" if total > 1 else f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,{mv},,STEP {steps[i]}")
         if not captions:
+            continue
+        own_text = safe(p.get("caption", "")).upper()
+        if own_text:  # the owner's own words for this part: shown instead of the spoken words
+            end = min(p["end"], p["start"] + 4.0)
+            lines.append(f"Dialogue: 0,{ass_time(p['start'] + 0.2)},{ass_time(end)},Cap,,0,0,0,,{{\\fad(80,200)\\fscx70\\fscy70\\t(0,140,\\fscx100\\fscy100)\\c{YELLOW}}}{own_text}")
+            continue
+        if keywords:
+            for ki, kw in enumerate(key_words(words_with_times(p.get("marks", []), p["start"]))):
+                colour = RED if is_punch(kw["text"]) else SPICY_COLOURS[ki % len(SPICY_COLOURS)]
+                end = min(p["end"], max(kw["end"], kw["start"] + 0.7) + 0.35)
+                lines.append(f"Dialogue: 0,{ass_time(kw['start'])},{ass_time(end)},Cap,,0,0,0,,{{\\c{colour}\\fscx60\\fscy60\\t(0,120,\\fscx110\\fscy110)\\t(120,220,\\fscx100\\fscy100)}}{safe(kw['text']).upper()}")
             continue
         for chunk in chunks(words_with_times(p.get("marks", []), p["start"]), 2 if spicy else MAX_CHUNK_WORDS, 12 if spicy else MAX_CHUNK_CHARS):
             all_chunks.append(chunk)
