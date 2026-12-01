@@ -50,6 +50,7 @@ const HEADERS = {
   'Cache-Control': 'no-store',
 }
 const MAX_BODY = 4096
+const MAX_PLAN_BODY = 65536 // a pasted plan (up to 30 parts) is bigger than other requests
 const MAX_PIECE = 16 * 1024 * 1024 + 1024
 
 const send = (res, status, body, type = 'application/json; charset=utf-8') => {
@@ -77,13 +78,13 @@ function readPiece(req) {
   })
 }
 
-function readBody(req) {
+function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0
     const chunks = []
     req.on('data', (c) => {
       size += c.length
-      if (size > MAX_BODY) {
+      if (size > limit) {
         reject(new Error('Too much data.'))
         req.destroy()
       } else chunks.push(c)
@@ -178,7 +179,7 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
       const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
       const who = auth.verify(ip, bearer)
       if (!who.ok) return send(res, who.status, { error: who.error })
-      const body = await readBody(req)
+      const body = await readBody(req, url.pathname === '/api/plan/render' ? MAX_PLAN_BODY : MAX_BODY)
       switch (url.pathname) {
         case '/api/state': {
           const r = vibe.running()

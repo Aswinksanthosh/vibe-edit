@@ -188,6 +188,14 @@ describe('plan and voice routes', () => {
     const all = await done((await json('/api/voice-test', {})).id)
     assert.deepEqual(JSON.parse(all.report.split('\n')[1]), ['voice-test'])
   })
+  test('a long pasted plan (over 4 KB, like a 5-minute video) is accepted', async () => {
+    const line = '| Part | Video 2 0:05-0:15 | ' + 'Words go here. '.repeat(20) + '|\n'
+    const text = line.repeat(20)
+    assert.ok(text.length > 5000)
+    const r = await json('/api/plan/render', { project: p1.id, text })
+    assert.equal(r.parts, 20)
+    await done(r.id)
+  })
   test('rendering: the table is read, a plan file is written with the project\'s real files, and the tool is started with safe arguments', async () => {
     const text = '| Hook | Video 2 0:05-0:15 | "Never touch the keyboard." |\n| Next | Part 1 0:00-0:10 + 0:20-0:30 | Everything starts by itself. |'
     const r = await json('/api/plan/render', { project: p1.id, text, voice: 'bm_george', speed: 1.1, sound: 'quiet' })
