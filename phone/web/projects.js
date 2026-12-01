@@ -521,9 +521,79 @@ async function loadShots() {
       await api('/api/shots/delete', { id: s.id }).catch(() => {})
       loadShots()
     })
-    row.append(info, copy, del)
+    const tap = document.createElement('button')
+    tap.type = 'button'
+    tap.className = 'small'
+    tap.textContent = 'Taps'
+    tap.addEventListener('click', () => openPicker(s))
+    row.append(info, tap, copy, del)
     box.append(row)
   }
+}
+
+// tap animations: tap on the picture where a finger should tap in the video; copy the text it makes into the plan
+function openPicker(s) {
+  const box = $('shotpick')
+  box.hidden = false
+  box.replaceChildren()
+  const points = []
+  const title = document.createElement('h3')
+  title.textContent = `Shot ${s.number}: tap where the finger should tap (up to 6, in the order they happen)`
+  const wrap = document.createElement('div')
+  wrap.className = 'pick'
+  const img = document.createElement('img')
+  img.alt = `Shot ${s.number}`
+  img.src = `/shot/${s.id}?k=${encodeURIComponent(key)}`
+  wrap.append(img)
+  const out = document.createElement('pre')
+  const paint = () => {
+    wrap.querySelectorAll('.dot').forEach((d) => d.remove())
+    points.forEach((p, i) => {
+      const d = document.createElement('span')
+      d.className = 'dot'
+      d.textContent = String(i + 1)
+      d.style.left = `${p.x}%`
+      d.style.top = `${p.y}%`
+      wrap.append(d)
+    })
+    out.textContent = `Shot ${s.number}${points.map((p) => ` tap ${p.x},${p.y}`).join('')}`
+  }
+  img.addEventListener('click', (e) => {
+    if (points.length >= 6) return
+    const r = img.getBoundingClientRect()
+    points.push({ x: Math.round(((e.clientX - r.left) / r.width) * 100), y: Math.round(((e.clientY - r.top) / r.height) * 100) })
+    paint()
+  })
+  const row = document.createElement('div')
+  row.className = 'row'
+  const mk = (text, cls, fn) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = cls
+    b.textContent = text
+    b.addEventListener('click', fn)
+    row.append(b)
+  }
+  mk('Undo', 'small', () => {
+    points.pop()
+    paint()
+  })
+  mk('Clear', 'small', () => {
+    points.length = 0
+    paint()
+  })
+  mk('Copy', 'small primary', async () => {
+    await copyText(out.textContent)
+  })
+  mk('Close', 'small', () => {
+    box.hidden = true
+    box.replaceChildren()
+  })
+  const help = document.createElement('p')
+  help.className = 'hint small-hint'
+  help.textContent = 'Copy it, then paste it in the plan in place of the "Shot" part: for example "Video 3 1:43-1:58 + Shot 1 tap 50,30 tap 40,75". Each tap fires as a new sentence starts, so it follows what you say.'
+  box.append(title, wrap, out, row, help)
+  paint()
 }
 $('shotadd').addEventListener('click', () => $('shotfile').click())
 $('shotfile').addEventListener('change', async () => {

@@ -130,6 +130,16 @@ export function createApp({ config, auth, vibe, shots = null, uploads = null, ex
             icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
           }, 'application/manifest+json')
         }
+        if (url.pathname.startsWith('/shot/')) {
+          // a screenshot picture, for the tap-point picker (an <img> cannot send a header, so ?k= is accepted here too)
+          if (!shots) return send(res, 404, { error: 'Not available.' })
+          const who = auth.verify(ip, url.searchParams.get('k') ?? '')
+          if (!who.ok) return send(res, who.status, { error: who.error })
+          const file = shots.pathOf(url.pathname.slice('/shot/'.length))
+          if (!file) return send(res, 404, { error: 'No such picture.' })
+          const type = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' }[extname(file)] ?? 'application/octet-stream'
+          return send(res, 200, readFileSync(file), type)
+        }
         if (url.pathname.startsWith('/export/')) {
           // Media players cannot send a header, so this one GET route also accepts the pairing key as ?k=
           if (!exports) return send(res, 404, { error: 'Not available.' })

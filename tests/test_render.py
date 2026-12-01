@@ -300,7 +300,26 @@ class Rendering(unittest.TestCase):
         with self.assertRaises(ValueError):
             music.make_music(self.dir / "x.wav", 5, "metal")
 
+    def test_tap_animations_land_on_the_picture_and_follow_the_sentences(self):
+        pic = self.dir / "tappic.png"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=0x333333:s=300x640", "-frames:v", "1", str(pic)], check=True)
+        part = {"label": "1", "text": "", "ranges": [{"file": self.clips[0], "name": "V1.mp4", "start": 0.0, "end": 8.0}],
+                "shots": [{"file": str(pic), "name": "p", "taps": [{"x": 50, "y": 50}, {"x": 20, "y": 10}, {"x": 80, "y": 90}]}]}
+        marks = [[{"text": "one", "start": 1.0, "end": 2.5}, {"text": "two", "start": 3.5, "end": 5.0}]]
+        ev = render.tap_events([part], [10.0], [8.0], marks, 1920, 1080)
+        self.assertEqual(len(ev), 3)
+        self.assertAlmostEqual(ev[0]["t"], 10.0 + 1.25, delta=0.01)  # on the first sentence
+        self.assertAlmostEqual(ev[1]["t"], 10.0 + 3.75, delta=0.01)  # on the second
+        self.assertGreater(ev[2]["t"], ev[1]["t"])  # the extra tap is spread over the rest
+        box = render.shot_box(1920, 1080, 300, 640)
+        self.assertAlmostEqual(ev[0]["x"], box["ox"] + box["dw"] / 2, delta=0.5)
+        self.assertTrue(all(1344 < e["x"] < 1920 and 0 < e["y"] < 1080 for e in ev), "inside the side panel")
+        plan = {"voice": "original", "shape": "horizontal", "reframe": "fit", "captions": False, "badges": False, "parts": [{**part, "ranges": [{**part["ranges"][0], "segments": [{"start": 1.0, "end": 3.0, "text": "tap one"}]}]}]}
+        res = render.render(plan, self.dir / "taps", "s", lambda *a: None)
+        self.assertAlmostEqual(res["seconds"], 8.0, delta=0.3)
+
     def test_original_sound_can_be_kept_quietly(self):
+
 
         off = render.render(self.plan(), self.dir / "q_off", "r", lambda *a: None, synth=fake_synth)
         quiet = render.render(self.plan(sound="quiet"), self.dir / "q_on", "r", lambda *a: None, synth=fake_synth)

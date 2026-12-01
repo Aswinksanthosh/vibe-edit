@@ -124,6 +124,48 @@ def zoom_expr(kind: str, index: int, target: float) -> str:
     return f"(1.10-0.10*min(t/{d:.3f},1))"
 
 
+def shot_box(w: int, h: int, iw: int, ih: int) -> dict:
+    """Where a screenshot sits in the side panel: its picture origin (ox, oy), size shown (dw, dh), and whether it scrolls (a tall picture)."""
+    side = side_width(w)
+    mw = w - side
+    pw, ph = side - 56, h - 112
+    if ih * pw / iw > ph * 1.15:
+        dw, dh, boxh, scroll = float(pw), ih * pw / iw, float(ph), True
+    else:
+        sc = min(pw / iw, ph / ih)
+        dw, dh, boxh, scroll = iw * sc, ih * sc, ih * sc, False
+    return {"ox": mw + (side - (dw + 8)) / 2 + 4, "oy": (h - (boxh + 8)) / 2 + 4, "dw": dw, "dh": dh, "boxh": boxh, "scroll": scroll, "ph": float(ph)}
+
+
+def tap_events(parts: list[dict], starts: list[float], targets: list[float], marks: list[list[dict]], w: int, h: int) -> list[dict]:
+    """Where and when each tap animation happens in the final video. A tap fires as a sentence of its part starts (so it follows what is
+    being said); with more taps than sentences, the rest are spread evenly over the screenshot's time."""
+    out = []
+    for i, part in enumerate(parts):
+        shots = part.get("shots", [])
+        slot = targets[i] / max(1, len(shots))
+        for j, s in enumerate(shots):
+            taps = s.get("taps", [])
+            if not taps:
+                continue
+            a, b = j * slot, (j + 1) * slot
+            iw, ih = image_size(s["file"])
+            box = shot_box(w, h, iw, ih)
+            starts_in = [m["start"] for m in marks[i] if a - 0.01 <= m["start"] < b - 0.4]
+            for k, tp in enumerate(taps):
+                t_rel = starts_in[k] + 0.25 if k < len(starts_in) else a + (k + 0.5) * slot / len(taps)
+                x = box["ox"] + tp["x"] / 100.0 * box["dw"]
+                y = box["oy"] + tp["y"] / 100.0 * box["dh"]
+                if box["scroll"]:
+                    run = max(1.0, slot * 0.85)
+                    off = (box["dh"] - box["ph"]) * min(max((t_rel - (a + 0.3)) / run, 0.0), 1.0)
+                    y = box["oy"] + tp["y"] / 100.0 * box["dh"] - off
+                    if not (box["oy"] <= y <= box["oy"] + box["ph"]):
+                        continue  # that spot has scrolled out of view at this moment
+                out.append({"t": starts[i] + t_rel, "x": x, "y": y})
+    return out
+
+
 def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: int, mode: str, out: Path, shots: list[dict] | None = None, zoom: str = "off", index: int = 0) -> list[str]:
     """One part's picture. With `shots` the video uses the left 70% of the frame and the phone screenshots take turns at the right."""
     shots = shots or []
@@ -314,11 +356,12 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         use_captions = plan.get("captions", True)
         use_badges = plan.get("badges", True)
         title = str(plan.get("title") or "")
-        burn = use_captions or use_badges or bool(title)
+        starts = [sum(targets[:i]) for i in range(len(targets))]
+        taps = tap_events(parts, starts, targets, all_marks, w, h)
+        burn = use_captions or use_badges or bool(title) or bool(taps)
         if burn:
-            starts = [sum(targets[:i]) for i in range(len(targets))]
             timed = [{"label": parts[i].get("label", ""), "start": starts[i], "end": starts[i] + targets[i], "marks": all_marks[i], "caption": parts[i].get("caption", "")} for i in range(len(parts))]
-            (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges, style=str(plan.get("captionStyle", "classic"))), encoding="utf-8")
+            (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges, style=str(plan.get("captionStyle", "classic")), taps=taps), encoding="utf-8")
             fonts = work / "fonts"
             fonts.mkdir()
             for f in FONT_DIR.glob("*.ttf"):

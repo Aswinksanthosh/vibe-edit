@@ -102,7 +102,21 @@ def key_words(words: list[dict]) -> list[dict]:
     return out
 
 
-def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", captions: bool = True, badges: bool = True, style: str = "classic") -> str:
+CIRCLE = "m 40 0 b 62 0 80 18 80 40 b 80 62 62 80 40 80 b 18 80 0 62 0 40 b 0 18 18 0 40 0"  # 80 wide, drawn from 0 so the centre is its middle
+
+
+def tap_lines(taps: list[dict]) -> list[str]:
+    """A finger tap on the screen: a ring that grows and fades, with a small dot that presses in. taps: [{t, x, y}] in the final video (seconds, pixels)."""
+    out = []
+    for tp in taps:
+        x, y = int(tp["x"]), int(tp["y"])
+        a, b = ass_time(tp["t"]), ass_time(tp["t"] + 0.55)
+        out.append(f"Dialogue: 3,{a},{b},Cap,,0,0,0,,{{\\an5\\pos({x},{y})\\org({x},{y})\\p1\\1a&HFF&\\3c{YELLOW}\\bord7\\shad0\\fscx40\\fscy40\\t(0,480,\\fscx130\\fscy130)\\fad(0,480)}}{CIRCLE}")
+        out.append(f"Dialogue: 3,{a},{b},Cap,,0,0,0,,{{\\an5\\pos({x},{y})\\org({x},{y})\\p1\\1c{YELLOW}\\1a&H30&\\3c&HFFFFFF&\\bord3\\shad0\\fscx34\\fscy34\\t(0,160,\\fscx22\\fscy22)\\fad(30,300)}}{CIRCLE}")
+    return out
+
+
+def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", captions: bool = True, badges: bool = True, style: str = "classic", taps: list[dict] | None = None) -> str:
     """parts: [{label, start, end, marks}] with times in the final video (seconds). style: "classic" or "spicy" (bigger, one or two words at a
     time, each word pops in a new colour, and words like never/free/hours/numbers are shown in loud red)."""
     w, h = size
@@ -172,4 +186,5 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 shown = " ".join((f"{{\\c{YELLOW}}}{safe(x['text']).upper()}{{\\c{WHITE}}}" if k == j else safe(x["text"]).upper()) for k, x in enumerate(chunk))
                 pop = "{\\fscx108\\fscy108\\t(0,90,\\fscx100\\fscy100)}" if j == 0 else ""
             lines.append(f"Dialogue: 0,{ass_time(cur['start'])},{ass_time(end)},Cap,,0,0,0,,{pop}{shown}")
+    lines += tap_lines(taps or [])
     return head + "\n".join(lines) + "\n"

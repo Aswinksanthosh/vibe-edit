@@ -57,6 +57,11 @@ describe('plan with screenshots', () => {
     assert.match(parsePlan('shape: vertical\n| Video 1 0:00-0:10 + Shot 1 | hi |', videos, {}, shotList).errors[0], /landscape/)
     assert.match(parsePlan('shape: horizontal\n| Video 1 0:00-0:10 + Shot 9 | hi |', videos, {}, shotList).errors[0], /no Shot 9/)
     assert.deepEqual(parsePlan('| Video 1 0:00-0:10 | hi |', videos).plan.parts[0].shots, [])
+    const t = parsePlan('shape: horizontal\n| Video 1 0:00-0:10 + Shot 1 tap 50,30 tap 40.5,75 + Shot 2@10,20 | hi |', videos, {}, shotList)
+    assert.deepEqual(t.errors, [])
+    assert.deepEqual(t.plan.parts[0].shots.map((s) => s.taps), [[{ x: 50, y: 30 }, { x: 40.5, y: 75 }], [{ x: 10, y: 20 }]])
+    assert.match(parsePlan('shape: horizontal\n| Video 1 0:00-0:10 + Shot 1 tap 150,30 | hi |', videos, {}, shotList).errors[0], /0 to 100/)
+    assert.match(parsePlan('shape: horizontal\n| Video 1 0:00-0:10 + Shot 1' + ' tap 1,1'.repeat(7) + ' | hi |', videos, {}, shotList).errors[0], /at most 6/)
   })
 })
 
@@ -110,6 +115,15 @@ describe('screenshot routes', () => {
       await new Promise((r) => setTimeout(r, 100))
     }
     assert.fail('job did not finish')
+  })
+  test('the picture can be fetched with the key (for the tap picker), and only with it', async () => {
+    const { shots: list } = await (await api('/api/shots/list', { project: p1.id })).json()
+    const ok = await fetch(`http://127.0.0.1:${port}/shot/${list[0].id}?k=${key}`)
+    assert.equal(ok.status, 200)
+    assert.match(ok.headers.get('content-type'), /^image\//)
+    assert.equal((await fetch(`http://127.0.0.1:${port}/shot/${list[0].id}`)).status, 401)
+    assert.equal((await fetch(`http://127.0.0.1:${port}/shot/../../etc/passwd?k=${key}`)).status, 404)
+    assert.equal((await fetch(`http://127.0.0.1:${port}/shot/${'a'.repeat(12)}?k=${key}`)).status, 404)
   })
   test('shots can be deleted', async () => {
     const { shots: list } = await (await api('/api/shots/list', { project: p1.id })).json()

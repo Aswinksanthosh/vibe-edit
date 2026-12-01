@@ -5,6 +5,7 @@
  *   | Hook | Video 4 0:41-1:10                | My rule: I never touch the keyboard. |
  *   | One  | Video 3 0:04-0:20 + 1:20-1:42    | I turn my laptop on from my phone.   |
  *
+ * A screenshot can have tap animations: "Shot 1 tap 50,30 tap 60,80" (percent across and down the picture; the page's tap picker writes these).
  * A part can also show phone screenshots at the side of a landscape video: "Video 4 0:41-1:10 + Shot 2" (Shot 1, 2... in the order they were added).
  * A video is "Video 4" / "V4" (its number in the project text, which is the natural name order) or its file name.
  * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | spicy | keywords | off   title: ZERO KEYBOARD   zoom: off | slow | punch   music: off | chill | upbeat   shape: vertical | horizontal | square
@@ -25,7 +26,8 @@ const MAX_LINE = 400
 const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 const T = String.raw`(?:\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?|\d+(?:\.\d+)?)`
 // the video is "Video 4", "V4", "#4" or a file name (with or without its extension); it may be left out after a "+"
-const SHOT = /^(?:shot|screenshot|image|pic|picture)\s*#?(\d+)$/i
+const SHOT = /^(?:shot|screenshot|image|pic|picture)\s*#?(\d+)((?:\s*(?:tap|@)\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?)*)$/i
+const MAX_TAPS = 6
 const RANGE = new RegExp(String.raw`^\s*(?:(v(?:ideo)?\s*\d+|#\d+|\S.*?)\s+)?(${T})\s*(?:-|\u2013|\u2014|to)\s*(${T})\s*$`, 'i')
 
 /** "1:10" -> 70, "1:02:03" -> 3723, "42.5" -> 42.5 */
@@ -131,7 +133,12 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
       if (sh) { // "Shot 2": a phone screenshot shown at the side of this part
         const s = shotList[Number(sh[1]) - 1]
         if (!s) errors.push(`Line ${line}: there is no Shot ${sh[1]} in this project (it has ${shotList.length}).`)
-        else if (!part.shots.some((x) => x.id === s.id)) part.shots.push({ id: s.id, file: s.path, name: s.name })
+        else if (!part.shots.some((x) => x.id === s.id)) {
+          const taps = [...String(sh[2] ?? '').matchAll(/(\d{1,3}(?:\.\d+)?)\s*,\s*(\d{1,3}(?:\.\d+)?)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+          if (taps.some((t) => t.x > 100 || t.y > 100)) errors.push(`Line ${line}: a tap point is a percent of the picture, from 0 to 100.`)
+          else if (taps.length > MAX_TAPS) errors.push(`Line ${line}: at most ${MAX_TAPS} taps on one screenshot.`)
+          else part.shots.push({ id: s.id, file: s.path, name: s.name, taps })
+        }
         continue
       }
       const m = RANGE.exec(piece)
