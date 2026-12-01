@@ -97,6 +97,18 @@ SIDE_SHARE = 0.30  # how much of a landscape frame the screenshots take at the s
 PANEL_COLOUR = "0x0e1116"
 
 
+def image_size(path: str) -> tuple[int, int]:
+    exe = shutil.which("ffprobe")
+    if not exe:
+        raise RenderError("ffprobe was not found. Run Install.cmd.")
+    p = subprocess.run([exe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", path], capture_output=True, text=True)
+    try:
+        a, b = p.stdout.strip().split("x")[:2]
+        return int(a), int(b)
+    except ValueError:
+        raise RenderError(f"Could not read the picture {Path(path).name}.")
+
+
 def side_width(w: int) -> int:
     return int(w * SIDE_SHARE) // 2 * 2
 
@@ -121,8 +133,14 @@ def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: 
         graph += f";[v]pad={w}:{h}:0:0:color={PANEL_COLOUR}[b0]"
         for j, s in enumerate(shots):
             ins += ["-loop", "1", "-framerate", str(FPS), "-t", f"{target + 1:.3f}", "-i", s["file"]]
-            graph += f";[{n + j}:v]scale={pw}:{ph}:force_original_aspect_ratio=decrease,pad=iw+8:ih+8:4:4:color=0x3a4350,format=yuv420p[s{j}]"
             a, b = j * slot, (j + 1) * slot if j + 1 < len(shots) else target + 1
+            iw, ih = image_size(s["file"])
+            if ih * pw / iw > ph * 1.15:
+                # a tall picture (a long screenshot of a page): shown at full width and scrolled slowly from the top to the bottom
+                run_for = max(1.0, slot * 0.85)
+                graph += f";[{n + j}:v]scale={pw}:-2,setpts=PTS+{a:.3f}/TB,crop={pw}:{ph}:0:'(ih-oh)*clip((t-{a + 0.3:.3f})/{run_for:.3f},0,1)',pad=iw+8:ih+8:4:4:color=0x3a4350,format=yuv420p[s{j}]"
+            else:
+                graph += f";[{n + j}:v]scale={pw}:{ph}:force_original_aspect_ratio=decrease,pad=iw+8:ih+8:4:4:color=0x3a4350,format=yuv420p[s{j}]"
             graph += f";[b{j}][s{j}]overlay=x={mw}+({side}-w)/2:y=(H-h)/2:enable='between(t,{a:.3f},{b:.3f})':shortest=0[b{j + 1}]"
         graph += f";[b{len(shots)}]trim=duration={target:.3f},setpts=PTS-STARTPTS[vf]"
         final = "[vf]"

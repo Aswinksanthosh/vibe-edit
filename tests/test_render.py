@@ -258,6 +258,22 @@ class Rendering(unittest.TestCase):
         with self.assertRaises(render.RenderError):  # a missing picture is explained
             render.render({**plan, "parts": [{**plan["parts"][0], "shots": [{"file": "/nope.png", "name": "gone"}]}]}, self.dir / "shots3", "s", lambda *a: None)
 
+    def test_a_tall_screenshot_scrolls_from_top_to_bottom(self):
+        tall = self.dir / "tall.png"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=0xdd2200:s=400x500", "-f", "lavfi", "-i", "color=c=0x22bb00:s=400x500", "-f", "lavfi", "-i", "color=c=0x0033dd:s=400x500",
+                        "-filter_complex", "[0][1][2]vstack=inputs=3", "-frames:v", "1", str(tall)], check=True)
+        plan = {"voice": "original", "shape": "horizontal", "reframe": "fit", "captions": False, "badges": False, "parts": [
+            {"label": "1", "text": "", "ranges": [{"file": self.clips[0], "name": "V1.mp4", "start": 0.0, "end": 10.0}], "shots": [{"file": str(tall), "name": "tall"}]}]}
+        res = render.render(plan, self.dir / "scroll", "s", lambda *a: None)
+
+        def pixel(t):
+            raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(t), "-i", str(res["file"]), "-frames:v", "1", "-vf", "crop=4:4:1650:540", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+            return tuple(raw[:3])
+        top, middle, bottom = pixel(0.1), pixel(5), pixel(9.5)
+        self.assertGreater(top[0], 180)      # red at the start
+        self.assertGreater(middle[1], 150)   # green in the middle
+        self.assertGreater(bottom[2], 180)   # blue at the end
+
     def test_original_sound_can_be_kept_quietly(self):
 
         off = render.render(self.plan(), self.dir / "q_off", "r", lambda *a: None, synth=fake_synth)
