@@ -121,6 +121,19 @@ def part_audio_cmd(ranges: list[dict], has_audio: list[bool], factor: float, tar
     return ff(*ins, "-filter_complex", graph, "-map", "[a]", "-ar", "48000", "-ac", "2", str(out))
 
 
+def original_marks(part: dict) -> list[dict]:
+    """Caption sentences of a part that keeps the video's own voice: the transcript pieces inside each range, moved onto the part's timeline."""
+    marks, offset = [], 0.0
+    for r in part["ranges"]:
+        for s in r.get("segments", []):
+            a, b = max(float(s["start"]), r["start"]), min(float(s["end"]), r["end"])
+            text = str(s.get("text", "")).strip()
+            if b - a >= 0.2 and text:
+                marks.append({"text": text, "start": a - r["start"] + offset, "end": b - r["start"] + offset})
+        offset += r["end"] - r["start"]
+    return marks
+
+
 def unique_name(out_dir: Path, base: str) -> Path:
     p = out_dir / f"{base}.mp4"
     n = 2
@@ -138,7 +151,8 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         raise RenderError("The plan has no parts.")
     w, h = SHAPES.get(plan.get("shape", "vertical"), SHAPES["vertical"])
     mode = plan.get("reframe", "fit")
-    quiet = plan.get("sound") == "quiet"
+    own = plan.get("voice") == "original"  # keep the video's own voice (and caption it from its transcript) instead of a new voice-over
+    quiet = plan.get("sound") == "quiet" and not own
     vname = plan.get("voice", voice_mod.DEFAULT_VOICE)
     speed = float(plan.get("speed", 1.0))
 
@@ -157,12 +171,19 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
 
     work = Path(tempfile.mkdtemp(prefix="vibe-render-"))
     try:
-        import numpy as np  # type: ignore
-        import soundfile as sf  # type: ignore
+        if not own:
+            import numpy as np  # type: ignore
+            import soundfile as sf  # type: ignore
 
         # 2. the voice, one line at a time
         voice_chunks, targets, voice_secs, all_marks = [], [], [], []
         for i, part in enumerate(parts):
+            if own:
+                src = sum(r["end"] - r["start"] for r in part["ranges"])
+                voice_secs.append(src)
+                targets.append(src)
+                all_marks.append(original_marks(part))
+                continue
             progress(15 + 25 * i / len(parts), f"Speaking part {i + 1} of {len(parts)}")
             got = synth(part["text"], vname, speed, progress)
             samples, sr = got[0], got[1]
@@ -173,7 +194,8 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
             targets.append(vs + gap)
             voice_chunks.append(np.concatenate([samples, np.zeros(int(sr * gap), dtype=np.float32)]))
         voice_wav = work / "voice.wav"
-        sf.write(str(voice_wav), np.concatenate(voice_chunks), sr)
+        if not own:
+            sf.write(str(voice_wav), np.concatenate(voice_chunks), sr)
 
         # 3. the video of each part, timed to its voice line
         results, video_parts, audio_parts = [], [], []
@@ -184,7 +206,7 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
             vid = work / f"part{i}.mp4"
             run(part_video_cmd(part["ranges"], f, targets[i], w, h, mode, vid), f"Cutting part {i + 1}")
             video_parts.append(vid)
-            if quiet:
+            if quiet or own:
                 aud = work / f"part{i}.wav"
                 run(part_audio_cmd(part["ranges"], [info[r["file"]]["has_audio"] for r in part["ranges"]], f, targets[i], aud), f"The original sound of part {i + 1}")
                 audio_parts.append(aud)
@@ -196,8 +218,17 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         listing.write_text("".join(f"file '{p.as_posix()}'\n" for p in video_parts), encoding="utf-8")
         out = unique_name(out_dir, base_name)
         out_dir.mkdir(parents=True, exist_ok=True)
-        cmd_in = ["-f", "concat", "-safe", "0", "-i", str(listing), "-i", str(voice_wav)]
-        if quiet:
+        cmd_in = ["-f", "concat", "-safe", "0", "-i", str(listing)]
+        if own:
+            bg_list = work / "bg.txt"
+            bg_list.write_text("".join(f"file '{p.as_posix()}'\n" for p in audio_parts), encoding="utf-8")
+            cmd_in += ["-f", "concat", "-safe", "0", "-i", str(bg_list)]
+            audio_graph = "[1:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+        else:
+            cmd_in += ["-i", str(voice_wav)]
+        if own:
+            pass
+        elif quiet:
             bg_list = work / "bg.txt"
             bg_list.write_text("".join(f"file '{p.as_posix()}'\n" for p in audio_parts), encoding="utf-8")
             cmd_in += ["-f", "concat", "-safe", "0", "-i", str(bg_list)]

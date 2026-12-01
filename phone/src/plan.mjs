@@ -15,6 +15,8 @@ export const VOICE_LABELS = {
   am_michael: 'American, male', am_adam: 'American, male (deeper)', am_eric: 'American, male', am_liam: 'American, male (younger)',
   am_onyx: 'American, male (low)', bm_george: 'British, male', bm_daniel: 'British, male', bm_lewis: 'British, male',
 }
+/** Not a voice: keep the video's own voice and caption it from its transcript. */
+export const OWN_VOICE = 'original'
 export const DEFAULTS = { voice: 'am_michael', speed: 1.0, sound: 'off', reframe: 'fit', captions: 'on', title: '' }
 const MAX_PARTS = 30
 const MAX_RANGES = 120
@@ -41,6 +43,7 @@ export function parsePlan(text, videos, options = {}) {
   const sorted = [...videos].sort((a, b) => natural.compare(a.name, b.name))
   const opt = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined && v !== '')) }
   const parts = []
+  const emptyLines = []
   let ranges = 0
 
   const refToVideo = (ref, line) => {
@@ -74,7 +77,8 @@ export function parsePlan(text, videos, options = {}) {
         else if (/^(off|no|hide|false)$/.test(v)) opt.captions = 'off'
         else errors.push(`Line ${line}: ${k} must be "on" or "off".`)
       } else if (k === 'voice') {
-        if (VOICES.includes(v)) opt.voice = v
+        if (/^(original|own|my voice|my own voice|own voice)$/.test(v)) opt.voice = OWN_VOICE
+        else if (VOICES.includes(v)) opt.voice = v
         else errors.push(`Line ${line}: unknown voice "${v}". Choose one of: ${VOICES.join(', ')}.`)
       } else if (k === 'speed') {
         const n = Number(v)
@@ -102,10 +106,7 @@ export function parsePlan(text, videos, options = {}) {
     script = clean(script.join(' | '))
     const pieces = sources.split(/\s*(?:\+|;|&|\band\b)\s*/i).map((p) => p.trim()).filter(Boolean)
     if (!pieces.length || !pieces.some((p) => RANGE.test(p))) return // a header row or a separator row
-    if (!script) {
-      errors.push(`Line ${line}: this part has no voice-over line.`)
-      return
-    }
+    if (!script) emptyLines.push(line) // fine when the video's own voice is kept (checked after all lines are read)
     if (script.length > MAX_LINE) {
       errors.push(`Line ${line}: the voice-over line is too long (over ${MAX_LINE} letters). Split it into two parts.`)
       return
@@ -131,6 +132,7 @@ export function parsePlan(text, videos, options = {}) {
     parts.push(part)
   })
 
+  if (opt.voice !== OWN_VOICE) for (const l of emptyLines) errors.push(`Line ${l}: this part has no voice-over line.`)
   if (!parts.length && !errors.length) errors.push('I could not find any parts. Paste the table from Claude: one row per part, with a video and time range and the voice-over line.')
   if (parts.length > MAX_PARTS) errors.push(`That is ${parts.length} parts; the most is ${MAX_PARTS}.`)
   if (ranges > MAX_RANGES) errors.push(`That is ${ranges} time ranges; the most is ${MAX_RANGES}.`)

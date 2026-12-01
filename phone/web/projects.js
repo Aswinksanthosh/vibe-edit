@@ -466,7 +466,7 @@ async function loadVoices() {
     for (const v of voices) {
       const o = document.createElement('option')
       o.value = v.id
-      o.textContent = `${v.id.replace(/^[a-z]+_/, '').replace(/^./, (c) => c.toUpperCase())}: ${v.label}`
+      o.textContent = v.id === 'original' ? v.label : `${v.id.replace(/^[a-z]+_/, '').replace(/^./, (c) => c.toUpperCase())}: ${v.label}`
       sel.append(o)
     }
     try {

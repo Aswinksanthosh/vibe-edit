@@ -209,7 +209,24 @@ class Rendering(unittest.TestCase):
             _, v, _ = self.info(res["file"])
             self.assertEqual((v["width"], v["height"]), size, shape)
 
+    def test_own_voice_keeps_the_video_sound_at_normal_speed_and_captions_from_the_transcript(self):
+        c = self.clips
+        segs = [{"start": 11.0, "end": 14.0, "text": "I never touch the keyboard"}, {"start": 14.5, "end": 18.0, "text": "not even to turn it on"}]
+        plan = {"voice": "original", "shape": "horizontal", "reframe": "fit", "captions": True, "badges": True, "parts": [
+            {"label": "1. Own", "text": "", "ranges": [{"file": c[0], "name": "V1.mp4", "start": 10.0, "end": 20.0, "segments": segs}]}]}
+        calls = []
+        res = render.render(plan, self.dir / "own", "r", lambda *a: None, synth=lambda *a: calls.append(a))
+        self.assertEqual(calls, [], "no voice is made")
+        self.assertAlmostEqual(res["seconds"], 10.0, delta=0.3)
+        self.assertEqual(res["parts"][0]["speed"], 1.0)
+        _, v, a = self.info(res["file"])
+        self.assertEqual((v["width"], v["height"]), (1920, 1080))
+        self.assertEqual(a["codec_name"], "aac")
+        marks = render.original_marks(plan["parts"][0])
+        self.assertEqual([round(m["start"], 1) for m in marks], [1.0, 4.5])
+
     def test_original_sound_can_be_kept_quietly(self):
+
         off = render.render(self.plan(), self.dir / "q_off", "r", lambda *a: None, synth=fake_synth)
         quiet = render.render(self.plan(sound="quiet"), self.dir / "q_on", "r", lambda *a: None, synth=fake_synth)
         self.assertAlmostEqual(off["seconds"], quiet["seconds"], delta=0.3)

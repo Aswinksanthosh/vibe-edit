@@ -24,7 +24,7 @@ import { isAllowedAddress } from './net.mjs'
 import { rangeOf } from './exports.mjs'
 import { FORMATS } from './projects.mjs'
 import { buildBrief, cleanReport, reportKey } from './brief.mjs'
-import { VOICES, VOICE_LABELS, parsePlan, slug } from './plan.mjs'
+import { OWN_VOICE, VOICES, VOICE_LABELS, parsePlan, slug } from './plan.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 
@@ -209,7 +209,7 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
         case '/api/queue/clear':
           return send(res, queue ? 200 : 404, queue ? queue.clearFinished() : { error: 'Not available.' })
         case '/api/voices':
-          return send(res, 200, { voices: VOICES.map((id) => ({ id, label: VOICE_LABELS[id] })) })
+          return send(res, 200, { voices: [{ id: OWN_VOICE, label: 'Your own voice (the video\'s sound, captioned)' }, ...VOICES.map((id) => ({ id, label: VOICE_LABELS[id] }))] })
         case '/api/voice-test': {
           const r = vibe.startVoiceTest(Array.isArray(body.voices) ? body.voices.filter((v) => VOICES.includes(v)) : [])
           log(r.error ? `voice test refused: ${r.error}\n` : `voice test started ${r.id}\n`)
@@ -223,7 +223,7 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
           const videos = uploads.list(pr.id).filter((u) => u.status === 'done').map((u) => ({ id: u.id, name: u.name, path: uploads.pathOf(u.id) })).filter((v) => v.path)
           if (!videos.length) return send(res, 400, { error: 'There are no videos in this project yet.' })
           const { plan, errors } = parsePlan(String(body.text ?? '').slice(0, 20000), videos, {
-            voice: VOICES.includes(body.voice) ? body.voice : undefined,
+            voice: VOICES.includes(body.voice) || body.voice === OWN_VOICE ? body.voice : undefined,
             speed: Number(body.speed) >= 0.8 && Number(body.speed) <= 1.3 ? Number(body.speed) : undefined,
             sound: body.sound === 'quiet' ? 'quiet' : body.sound === 'off' ? 'off' : undefined,
             reframe: body.reframe === 'fill' ? 'fill' : body.reframe === 'fit' ? 'fit' : undefined,
@@ -232,6 +232,21 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
             shape: pr.format,
           })
           if (!plan) return send(res, 400, { error: errors[0], errors })
+          if (plan.voice === OWN_VOICE) {
+            // the captions are the words of each video's saved report; a video without one has to be analysed first
+            const cache = new Map()
+            for (const part of plan.parts) {
+              for (const r of part.ranges) {
+                if (!cache.has(r.id)) {
+                  const u = uploads.list(pr.id).find((x) => x.id === r.id)
+                  cache.set(r.id, u ? vibe.transcript(reportIdFor(u)) : null)
+                }
+                const segs = cache.get(r.id)
+                if (!segs) return send(res, 400, { error: `${r.name} has no transcript yet. Select it and tap Analyze first.` })
+                r.segments = segs.filter((s) => s.end > r.start && s.start < r.end)
+              }
+            }
+          }
           const dir = join(uploadsDir, 'plans')
           mkdirSync(dir, { recursive: true })
           const file = join(dir, `${randomBytes(6).toString('hex')}.json`)

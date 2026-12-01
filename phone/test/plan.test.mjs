@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { DEFAULTS, VOICES, parsePlan, seconds, slug } from '../src/plan.mjs'
+import { DEFAULTS, OWN_VOICE, VOICES, parsePlan, seconds, slug } from '../src/plan.mjs'
 
 const names = ['87188', '87195', '87198', '87199', '87201', '87202', '87203', '87204']
 const videos = names.map((n, i) => ({ id: `id${i}`.padEnd(12, '0'), name: `${n}.mp4`, path: `/raw/${n}.mp4` }))
@@ -102,6 +102,15 @@ describe('reading the plan', () => {
     assert.equal(parsePlan('| Video 1 0:00-0:05 | hi |', videos, { shape: 'square' }).plan.shape, 'square')
     assert.match(parsePlan('shape: wide\n| Video 1 0:00-0:05 | hi |', videos).errors[0], /vertical, horizontal or square/)
   })
+  test('with your own voice, the voice-over line can be left out; otherwise it cannot', () => {
+    const row = '| Hook | Video 1 0:00-0:05 | |'
+    const ok = parsePlan('voice: my voice\n' + row, videos)
+    assert.deepEqual(ok.errors, [])
+    assert.equal(ok.plan.voice, OWN_VOICE)
+    assert.equal(ok.plan.parts[0].text, '')
+    assert.match(parsePlan(row, videos).errors[0], /no voice-over line/)
+    assert.equal(parsePlan(row, videos, { voice: OWN_VOICE }).plan.voice, OWN_VOICE, 'the page can choose it too')
+  })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]
     assert.match(parsePlan('| clip 0:00-0:05 | hi |', vs).errors[0], /more than one video/)
@@ -138,6 +147,7 @@ import { createProjects } from '../src/projects.mjs'
 import { createApp } from '../src/server.mjs'
 import { createUploads } from '../src/uploads.mjs'
 import { createVibe } from '../src/vibe.mjs'
+import { reportKey } from '../src/brief.mjs'
 
 describe('plan and voice routes', () => {
   let server, port, key, base, uploads, p1, exportsDir
@@ -178,8 +188,8 @@ describe('plan and voice routes', () => {
   })
   test('the voice list is the fixed list with plain descriptions', async () => {
     const { voices } = await json('/api/voices')
-    assert.deepEqual(voices.map((v) => v.id), VOICES)
-    assert.ok(voices.every((v) => /male/.test(v.label)))
+    assert.deepEqual(voices.map((v) => v.id), [OWN_VOICE, ...VOICES])
+    assert.ok(voices.slice(1).every((v) => /male/.test(v.label)))
   })
   test('a voice test runs the tool with only known voices', async () => {
     const r = await json('/api/voice-test', { voices: ['am_michael', 'bm_george', '../../x', 'robot'] })
@@ -195,6 +205,22 @@ describe('plan and voice routes', () => {
     const r = await json('/api/plan/render', { project: p1.id, text })
     assert.equal(r.parts, 20)
     await done(r.id)
+  })
+  test('with your own voice, the captions come from the video\'s saved transcript (and it must exist)', async () => {
+    const text = 'voice: original\n| Own | Video 1 0:02-0:10 | |'
+    const no = await api('/api/plan/render', { project: p1.id, text })
+    assert.equal(no.status, 400)
+    assert.match((await no.json()).error, /no transcript yet/)
+    const first = uploads.list(p1.id).filter((u) => u.status === 'done').map((u) => ({ n: u.name, path: uploads.pathOf(u.id) })).sort((a, b) => a.n.localeCompare(b.n))[0]
+    const dir = join(base, 'out', reportKey(first.path))
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'report.md'), '# r')
+    writeFileSync(join(dir, 'transcript.json'), JSON.stringify({ segments: [{ start: 0, end: 1, text: 'before' }, { start: 3, end: 5, text: 'inside' }, { start: 20, end: 25, text: 'after' }] }))
+    const r = await json('/api/plan/render', { project: p1.id, text })
+    const args = JSON.parse((await done(r.id)).report.split('\n')[1])
+    const plan = JSON.parse(readFileSync(args[2], 'utf8'))
+    assert.equal(plan.voice, 'original')
+    assert.deepEqual(plan.parts[0].ranges[0].segments.map((x) => x.text), ['inside'])
   })
   test('rendering: the table is read, a plan file is written with the project\'s real files, and the tool is started with safe arguments', async () => {
     const text = '| Hook | Video 2 0:05-0:15 | "Never touch the keyboard." |\n| Next | Part 1 0:00-0:10 + 0:20-0:30 | Everything starts by itself. |'

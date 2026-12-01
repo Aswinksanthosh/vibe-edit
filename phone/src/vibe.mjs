@@ -159,6 +159,19 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
   const hasReport = (id) => REPORT_ID.test(String(id)) && existsSync(join(out(), String(id), 'report.md'))
   const report = (id) => (REPORT_ID.test(String(id)) && existsSync(join(out(), String(id), 'report.md')) ? readFileSync(join(out(), String(id), 'report.md'), 'utf8') : null)
 
+  /** The timed words of a saved report: [{ start, end, text }], or null when there is none. */
+  function transcript(id) {
+    if (!REPORT_ID.test(String(id))) return null
+    const f = join(out(), String(id), 'transcript.json')
+    if (!existsSync(f)) return null
+    try {
+      const segs = JSON.parse(readFileSync(f, 'utf8')).segments
+      return Array.isArray(segs) ? segs.map((s) => ({ start: Number(s.start), end: Number(s.end), text: String(s.text ?? '') })).filter((s) => s.end > s.start && s.text.trim()) : null
+    } catch {
+      return null
+    }
+  }
+
   /** Deletes one saved report (its whole folder: video, transcript, numbers). */
   function remove(id) {
     if (!REPORT_ID.test(String(id)) || !existsSync(join(out(), String(id)))) return false
@@ -173,5 +186,5 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
     return { removed: n }
   }
 
-  return { start, startFile, startGraphicsTest, startVoiceTest, startRender, stop, remove, clear, job, reports, report, hasReport, available, running: () => (running ? jobs.get(running) : null) }
+  return { start, startFile, startGraphicsTest, startVoiceTest, startRender, stop, remove, clear, job, reports, report, transcript, hasReport, available, running: () => (running ? jobs.get(running) : null) }
 }

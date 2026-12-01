@@ -474,14 +474,15 @@ def cmd_render(a: argparse.Namespace) -> int:
 
     try:
         plan = json.loads(Path(a.plan).read_text(encoding="utf-8"))
-        vm.ensure_packages(progress)  # installs the voice packages the first time (before anything imports them)
+        if plan.get("voice") != "original":
+            vm.ensure_packages(progress)  # installs the voice packages the first time (before anything imports them)
         res = rd.render(plan, ROOT / "exports", a.name, progress)
     except (rd.RenderError, vm.VoiceError, OSError, ValueError, KeyError, ImportError) as e:
         log(f"error: {e}")
         return 1
     w, h = res["size"]
     rows = "\n".join(f"{i}. {p['label']}: voice {p['voice_seconds']} s, video {p['source_seconds']} s, played at {p['speed']}x{rd.speed_note(p['speed'])}" for i, p in enumerate(res["parts"], 1))
-    print(f"# Video made: {res['file'].name}\nOUTPUT: {res['file'].name}\n\nLength {res['seconds']:.1f} s, {w}x{h}, voice {plan.get('voice')}, original sound {'kept quietly' if plan.get('sound') == 'quiet' else 'removed'}.\n\n{rows}\n\nFind it under Graphics > Made by the laptop: Play it, then Download it to your phone.")
+    print(f"# Video made: {res['file'].name}\nOUTPUT: {res['file'].name}\n\nLength {res['seconds']:.1f} s, {w}x{h}, voice {plan.get('voice')}, {'your own voice kept' if plan.get('voice') == 'original' else 'original sound ' + ('kept quietly' if plan.get('sound') == 'quiet' else 'removed')}.\n\n{rows}\n\nFind it under Graphics > Made by the laptop: Play it, then Download it to your phone.")
     return 0
 
 
