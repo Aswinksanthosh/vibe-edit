@@ -40,10 +40,13 @@ export function buildBrief({ projectName, formatText = '', videos, goal = '' }) 
     `${list.length} video${list.length === 1 ? '' : 's'}, ${included} analysed.`,
     `Goal: ${String(goal).replace(/\s+/g, ' ').trim().slice(0, 300) || '(not said yet: ask me what the video is about)'}`,
     '',
-    'Each video below has its length, pace (cuts per minute), silence and a timestamped transcript. Please suggest, briefly:',
-    '1. the best structure/template for this video,',
-    '2. which parts of which video to use, with timestamps, in order,',
-    '3. a clearer rewritten English script for the voice-over, one line per part.',
+    'Each video below has its length, pace (cuts per minute), silence and a timestamped transcript. Please answer briefly:',
+    '1. The best structure/template for this video, in 2 lines.',
+    '2. A table, one row per part, in order, in exactly this form (my app reads it to make the video):',
+    '   | Part | Video and time range(s) | Voice-over line |',
+    '   | Hook | Video 4 0:41-1:10 | My rule: I never touch the keyboard. |',
+    '   | One | Video 3 0:04-0:20 + 1:20-1:42 | I turn my laptop on from my phone. |',
+    '   "Video N" is the number below. The voice-over lines are clear, natural English (one or two short sentences each).',
     '',
   ]
   const parts = list.map((v, i) => `## Video ${i + 1}: ${v.name}\n${v.text ? cleanReport(v.text) : '(not analysed yet)'}\n`)

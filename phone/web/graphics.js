@@ -34,6 +34,7 @@ function paintExports(files) {
     play.type = 'button'
     play.textContent = 'Play'
     let video = null
+    const isAudio = /\.(wav|mp3)$/i.test(f.name)
     play.addEventListener('click', () => {
       if (video) {
         video.pause()
@@ -42,8 +43,8 @@ function paintExports(files) {
         play.textContent = 'Play'
         return
       }
-      video = document.createElement('video')
-      video.className = 'player'
+      video = document.createElement(isAudio ? 'audio' : 'video')
+      video.className = isAudio ? 'player-audio' : 'player'
       video.controls = true
       video.playsInline = true
       video.preload = 'metadata'
@@ -76,6 +77,21 @@ function paintExports(files) {
     box.append(card)
   }
 }
+
+$('vtest').dataset.busy = '1'
+$('vtest').addEventListener('click', async () => {
+  $('vresult').hidden = true
+  vSay('Sending to the laptop...')
+  try {
+    const r = await api('/api/voice-test', {})
+    $('vbar').value = 0
+    $('vstep').textContent = 'Starting'
+    reportJob(await follow(r.id))
+    loadExports()
+  } catch (err) {
+    vSay(err.message, true)
+  }
+})
 
 $('gtest').dataset.busy = '1'
 $('gtest').addEventListener('click', async () => {

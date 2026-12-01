@@ -49,6 +49,24 @@ On the phone page, **Choose videos from this phone** picks one or more videos (m
 - Safety: only video file types, the stored name is a random id (the phone's file name is only display text), and the phone refers to a file by its id, never a path.
 - On a computer's browser you can also drag and drop files onto the page.
 
+## Voice-over and "Make the video"
+
+Replace your own voice with a clearer English voice-over, and cut the video to match, all free and on the laptop.
+
+1. In a project, tap **Copy everything for Claude**, paste it into a Claude chat, and say what the video is about and how long it should be. Claude answers with a table (the project text asks for exactly this form):
+
+   | Part | Video and time range(s) | Voice-over line |
+   |---|---|---|
+   | Hook | Video 4 0:41-1:04 | My rule is simple: I never touch the keyboard. |
+   | One | Video 3 0:08-0:20 + 1:27-1:42 | I turn my laptop on from my phone. |
+
+   "Video N" is the number in the project text (natural name order); a file name works too, and a second range after `+` can leave the video out. Optional lines anywhere: `voice: am_michael`, `speed: 1.0` (0.8 to 1.3), `sound: off | quiet`, `reframe: fit | fill`.
+2. Paste it into **Make the video**, pick a voice, whether to remove the original sound or **keep it quietly**, the voice speed, and **whole picture with blurred sides** (nothing cropped) or **fill the screen**. Tap **Make the video**.
+3. For each part the laptop speaks the line, plays the video range faster or slower (never below 0.8x or above 8x) so it lasts exactly as long as the voice, holds the last frame if the video is too short, joins everything at the project's shape (9:16, 16:9 or 1:1) and sets the loudness to -14 LUFS. A mistake in the plan (an unknown video, a range past the end) is explained in plain words before anything is made.
+4. The video appears under **Graphics, Made by the laptop**: Play it, then Download it. The summary shows how long each part's voice is and how fast its video was played, so you can see which parts are too fast and shorten them.
+
+**Voice test** (Graphics tab) says one sentence in several free male voices so you can play them and choose. The voices are **Kokoro** (an open model that runs on the **CPU**, so it works with the NVIDIA card off); nothing is sent anywhere. The first use installs two small Python packages and downloads the voice (about 120 MB, into `%USERPROFILE%\.vibeedit\models`). Speaking takes a few seconds per line; encoding a 75 s vertical video takes a few minutes on the CPU. Length is set by the voice: about 2.7 words per second, so roughly 175 words is a 70 second video.
+
 ## Motion graphics (HyperFrames)
 
 Animated titles, name tags, popups and emoji or pictures (a lion, arrows ...) are made with [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0, free): a web page with a timeline, rendered to video on your laptop. Claude can write the animation from a plain description; no video goes through Claude.

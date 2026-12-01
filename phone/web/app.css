@@ -90,3 +90,10 @@ h3 { font-size:.95rem; color:var(--dim); margin:18px 0 6px; font-weight:600; }
 #qpanel .selcount { align-items:flex-start; }
 #pcopy { margin-top:10px; }
 #pcopy input { margin-bottom:8px; }
+#planmake { margin-top:10px; }
+#plantext { width:100%; font:.85rem/1.4 ui-monospace, Consolas, monospace; color:var(--text); background:#0a0d12; border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:8px; resize:vertical; }
+#pplan .row { margin-top:8px; }
+#pplan select { flex:1; }
+#planinfo.bad { color:var(--bad); white-space:pre-wrap; }
+h3.inner { margin:0 0 8px; font-size:1rem; color:var(--text); }
+audio.player-audio { width:100%; margin-top:10px; }

@@ -7,8 +7,8 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-const NAME = /^\w[\w .()-]{0,99}\.(mp4|webm|mov)$/i // starts with a letter or digit: no hidden files, no '..'
-export const TYPES = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' }
+const NAME = /^\w[\w .()-]{0,99}\.(mp4|webm|mov|wav|mp3)$/i // starts with a letter or digit: no hidden files, no '..'
+export const TYPES = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' }
 
 export function createExports({ dir }) {
   const list = () => {

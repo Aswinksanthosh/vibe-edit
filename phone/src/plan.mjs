@@ -1,0 +1,134 @@
+/**
+ * The edit plan: what Claude suggests (a table of parts) turned into something the laptop can make.
+ *
+ *   | Part | Video and time range(s)         | Voice-over line                  |
+ *   | Hook | Video 4 0:41-1:10                | My rule: I never touch the keyboard. |
+ *   | One  | Video 3 0:04-0:20 + 1:20-1:42    | I turn my laptop on from my phone.   |
+ *
+ * A video is "Video 4" / "V4" (its number in the project text, which is the natural name order) or its file name.
+ * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill
+ * Nothing here touches a file: the caller gives the list of the project's videos, and only those can be named.
+ */
+
+export const VOICES = ['am_michael', 'am_adam', 'am_eric', 'am_liam', 'am_onyx', 'bm_george', 'bm_daniel', 'bm_lewis']
+export const VOICE_LABELS = {
+  am_michael: 'American, male', am_adam: 'American, male (deeper)', am_eric: 'American, male', am_liam: 'American, male (younger)',
+  am_onyx: 'American, male (low)', bm_george: 'British, male', bm_daniel: 'British, male', bm_lewis: 'British, male',
+}
+export const DEFAULTS = { voice: 'am_michael', speed: 1.0, sound: 'off', reframe: 'fit' }
+const MAX_PARTS = 30
+const MAX_RANGES = 120
+const MAX_LINE = 400
+const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+const T = String.raw`(?:\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?|\d+(?:\.\d+)?)`
+// the video is "Video 4", "V4", "#4" or a file name (with or without its extension); it may be left out after a "+"
+const RANGE = new RegExp(String.raw`^\s*(?:(v(?:ideo)?\s*\d+|#\d+|\S.*?)\s+)?(${T})\s*(?:-|\u2013|\u2014|to)\s*(${T})\s*$`, 'i')
+
+/** "1:10" -> 70, "1:02:03" -> 3723, "42.5" -> 42.5 */
+export function seconds(t) {
+  const p = String(t).split(':').map(Number)
+  return p.reduce((acc, x) => acc * 60 + x, 0)
+}
+
+const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^["'`*“”]+|["'`*“”]+$/g, '').trim()
+
+/**
+ * videos: [{ id, name, path }]. Returns { plan, errors }; `plan` is null when there are errors.
+ * options: the page's choices (voice, speed, sound, reframe, shape); lines in the text override them.
+ */
+export function parsePlan(text, videos, options = {}) {
+  const errors = []
+  const sorted = [...videos].sort((a, b) => natural.compare(a.name, b.name))
+  const opt = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined && v !== '')) }
+  const parts = []
+  let ranges = 0
+
+  const refToVideo = (ref, line) => {
+    const num = /^(?:v(?:ideo)?\s*|#)(\d+)$/i.exec(ref.trim())
+    if (num) {
+      const v = sorted[Number(num[1]) - 1]
+      if (!v) errors.push(`Line ${line}: there is no Video ${num[1]} in this project (it has ${sorted.length}).`)
+      return v ?? null
+    }
+    const want = ref.trim().toLowerCase()
+    const exact = sorted.filter((v) => v.name.toLowerCase() === want)
+    const hits = exact.length ? exact : sorted.filter((v) => v.name.toLowerCase().replace(/\.[^.]+$/, '') === want.replace(/\.[^.]+$/, ''))
+    if (hits.length !== 1) errors.push(`Line ${line}: ${hits.length ? `"${ref}" matches more than one video` : `no video called "${ref}" in this project`}.`)
+    return hits[0] ?? null
+  }
+
+  String(text ?? '').split(/\r?\n/).forEach((raw, i) => {
+    const line = i + 1
+    const t = raw.trim()
+    if (!t) return
+    const o = /^(?:[-*]\s*)?(voice|speed|sound|original sound|reframe|shape)\s*[:=]\s*(.+)$/i.exec(t)
+    if (o && !t.includes('|')) {
+      const k = o[1].toLowerCase().replace('original sound', 'sound')
+      const v = clean(o[2]).toLowerCase()
+      if (k === 'voice') {
+        if (VOICES.includes(v)) opt.voice = v
+        else errors.push(`Line ${line}: unknown voice "${v}". Choose one of: ${VOICES.join(', ')}.`)
+      } else if (k === 'speed') {
+        const n = Number(v)
+        if (n >= 0.8 && n <= 1.3) opt.speed = n
+        else errors.push(`Line ${line}: speed must be between 0.8 and 1.3.`)
+      } else if (k === 'sound') {
+        if (/^(off|remove|removed|none|no)$/.test(v)) opt.sound = 'off'
+        else if (/^(quiet|quietly|low|keep)$/.test(v)) opt.sound = 'quiet'
+        else errors.push(`Line ${line}: sound must be "off" or "quiet".`)
+      } else if (k === 'reframe') {
+        if (v === 'fit' || v === 'fill') opt.reframe = v
+        else errors.push(`Line ${line}: reframe must be "fit" or "fill".`)
+      }
+      return
+    }
+    if (!t.includes('|')) return // prose around the table
+    const cells = t.replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
+    if (cells.length < 2) return
+    // the label column is optional: ["Hook", "Video 4 0:41-1:10", "line"] or ["Video 4 0:41-1:10", "line"]
+    let label = ''
+    let sources
+    let script
+    if (cells.length >= 3) [label, sources, ...script] = cells
+    else [sources, ...script] = cells
+    script = clean(script.join(' | '))
+    const pieces = sources.split(/\s*(?:\+|;|&|\band\b)\s*/i).map((p) => p.trim()).filter(Boolean)
+    if (!pieces.length || !pieces.some((p) => RANGE.test(p))) return // a header row or a separator row
+    if (!script) {
+      errors.push(`Line ${line}: this part has no voice-over line.`)
+      return
+    }
+    if (script.length > MAX_LINE) {
+      errors.push(`Line ${line}: the voice-over line is too long (over ${MAX_LINE} letters). Split it into two parts.`)
+      return
+    }
+    const part = { label: clean(label) || String(parts.length + 1), text: script, ranges: [] }
+    let current = null
+    for (const piece of pieces) {
+      const m = RANGE.exec(piece)
+      if (!m) {
+        errors.push(`Line ${line}: I could not read "${piece}". Use a video and a time range like "Video 3 0:41-1:10".`)
+        continue
+      }
+      if (m[1]) current = refToVideo(m[1], line)
+      else if (!current) errors.push(`Line ${line}: "${piece}" does not say which video.`)
+      const [s, e] = [seconds(m[2]), seconds(m[3])]
+      if (!(e > s)) errors.push(`Line ${line}: the range ${m[2]}-${m[3]} ends before it starts.`)
+      else if (e - s < 0.5) errors.push(`Line ${line}: the range ${m[2]}-${m[3]} is too short.`)
+      if (current && e > s) {
+        part.ranges.push({ id: current.id, file: current.path, name: current.name, start: s, end: e })
+        ranges++
+      }
+    }
+    parts.push(part)
+  })
+
+  if (!parts.length && !errors.length) errors.push('I could not find any parts. Paste the table from Claude: one row per part, with a video and time range and the voice-over line.')
+  if (parts.length > MAX_PARTS) errors.push(`That is ${parts.length} parts; the most is ${MAX_PARTS}.`)
+  if (ranges > MAX_RANGES) errors.push(`That is ${ranges} time ranges; the most is ${MAX_RANGES}.`)
+  if (errors.length) return { plan: null, errors: errors.slice(0, 12) }
+  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, parts }, errors: [] }
+}
+
+/** A file name that is safe everywhere (letters, digits, spaces, dots, dashes only). */
+export const slug = (name) => String(name ?? '').normalize('NFKD').replace(/[^\w .()-]/g, '').replace(/\s+/g, ' ').trim().replace(/^[. ]+/, '').slice(0, 50).trim() || 'reel'

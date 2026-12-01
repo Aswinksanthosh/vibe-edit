@@ -1,0 +1,178 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import render  # noqa: E402
+import voice  # noqa: E402
+
+try:
+    import numpy as np  # type: ignore
+    import soundfile  # noqa: F401  # type: ignore
+    HAVE_AUDIO = True
+except ImportError:
+    HAVE_AUDIO = False
+HAVE_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+
+def fake_synth(text, voice_id, speed, progress):
+    """A tone as long as the text would take to say (about 14 letters per second): no model needed."""
+    sr = 24000
+    n = int(sr * max(1.0, len(text) / 14.0))
+    t = np.arange(n) / sr
+    return (0.3 * np.sin(2 * np.pi * 220 * t)).astype(np.float32), sr
+
+
+class Maths(unittest.TestCase):
+    def test_speed_factor_is_kept_within_limits(self):
+        self.assertAlmostEqual(render.speed_factor(30, 5), 6.0)
+        self.assertEqual(render.speed_factor(100, 5), render.MAX_SPEED)
+        self.assertEqual(render.speed_factor(1, 10), render.MIN_SPEED)
+        with self.assertRaises(render.RenderError):
+            render.speed_factor(10, 0)
+
+    def test_atempo_chain_multiplies_back_to_the_speed(self):
+        for f in (0.8, 1.0, 1.7, 2.0, 3.0, 6.0, 8.0):
+            steps = [float(s.split("=")[1]) for s in render.atempo_chain(f).split(",")]
+            self.assertTrue(all(0.5 <= x <= 2.0 for x in steps), (f, steps))
+            prod = 1.0
+            for x in steps:
+                prod *= x
+            self.assertAlmostEqual(prod, f, places=3)
+
+    def test_reframe_filters_use_the_requested_size(self):
+        fit = render.reframe_filter(1080, 1920, "fit")
+        self.assertIn("overlay=(W-w)/2:(H-h)/2", fit)
+        self.assertIn("scale=1080:1920", fit)
+        self.assertIn("scale=270:480", fit)  # the blurred background is made small, then scaled up
+        fill = render.reframe_filter(1920, 1080, "fill")
+        self.assertIn("crop=1920:1080", fill)
+        self.assertNotIn("overlay", fill)
+
+    def test_unique_names_never_overwrite(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "reel.mp4").write_text("x")
+        (d / "reel (2).mp4").write_text("x")
+        self.assertEqual(render.unique_name(d, "reel").name, "reel (3).mp4")
+        shutil.rmtree(d)
+
+    def test_sentences_are_split_short_and_control_characters_removed(self):
+        self.assertEqual(voice.split_sentences("Hello there. How are you? Fine; thanks!"), ["Hello there.", "How are you?", "Fine;", "thanks!"])
+        long = ("word " * 120).strip()
+        pieces = voice.split_sentences(long)
+        self.assertTrue(all(len(p) <= 220 for p in pieces))
+        self.assertEqual(" ".join(pieces).split(), long.split())
+        self.assertEqual(voice.split_sentences("a\u0000b\u0007c"), ["a b c"])
+
+    def test_only_listed_voices(self):
+        self.assertIn(voice.DEFAULT_VOICE, voice.VOICES)
+        self.assertTrue(all(v[:2] in ("am", "bm") for v in voice.VOICES))
+        if HAVE_AUDIO:
+            with self.assertRaises(voice.VoiceError):
+                voice.synth_text("hi", "../../etc/passwd", 1.0, lambda *a: None)
+
+
+@unittest.skipUnless(HAVE_FFMPEG and HAVE_AUDIO, "needs ffmpeg, numpy and soundfile")
+class Rendering(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp())
+        cls.clips = []
+        for n, (fps, secs, tone) in enumerate([(30, 40, 220), (120, 30, 330), (30, 6, 440)], 1):
+            p = cls.dir / f"V{n}.mp4"
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s=640x864:r={fps}:d={secs}", "-f", "lavfi", "-i", f"sine=f={tone}:d={secs}",
+                            "-shortest", "-pix_fmt", "yuv420p", str(p)], check=True)
+            cls.clips.append(str(p))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def plan(self, **over):
+        c = self.clips
+        base = {"voice": "am_michael", "speed": 1.0, "sound": "off", "reframe": "fit", "shape": "vertical", "parts": [
+            {"label": "Hook", "text": "My rule: I never touch the keyboard.", "ranges": [{"file": c[0], "name": "V1.mp4", "start": 10.0, "end": 35.0}]},
+            {"label": "Two ranges", "text": "I turn my laptop on from my phone, and everything starts by itself.", "ranges": [{"file": c[1], "name": "V2.mp4", "start": 2.0, "end": 12.0}, {"file": c[0], "name": "V1.mp4", "start": 20.0, "end": 30.0}]},
+            {"label": "Short source", "text": "Delete it from my phone and it is deleted from my laptop too.", "ranges": [{"file": c[2], "name": "V3.mp4", "start": 1.0, "end": 3.0}]},
+        ]}
+        base.update(over)
+        return base
+
+    def info(self, path):
+        d = json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)], capture_output=True, text=True).stdout)
+        v = next(s for s in d["streams"] if s["codec_type"] == "video")
+        a = next((s for s in d["streams"] if s["codec_type"] == "audio"), None)
+        return d, v, a
+
+    def test_makes_a_vertical_video_as_long_as_the_voice_with_audio(self):
+        out = self.dir / "out1"
+        res = render.render(self.plan(), out, "reel", lambda *a: None, synth=fake_synth)
+        d, v, a = self.info(res["file"])
+        self.assertEqual((v["width"], v["height"]), (1080, 1920))
+        self.assertEqual(v["codec_name"], "h264")
+        self.assertEqual(a["codec_name"], "aac")
+        expected = sum(p["slot_seconds"] for p in res["parts"])
+        self.assertAlmostEqual(float(d["format"]["duration"]), expected, delta=0.25)
+        self.assertEqual(len(res["parts"]), 3)
+        self.assertAlmostEqual(res["parts"][2]["speed"], render.MIN_SPEED)  # a short source is slowed a little and its last frame held
+        self.assertGreater(res["parts"][0]["speed"], 2)  # a long source is sped up to fit
+        self.assertEqual(res["file"].name, "reel.mp4")
+
+    def test_other_shapes_and_fill(self):
+        for shape, size in (("horizontal", (1920, 1080)), ("square", (1080, 1080))):
+            res = render.render(self.plan(shape=shape, reframe="fill"), self.dir / f"out_{shape}", "r", lambda *a: None, synth=fake_synth)
+            _, v, _ = self.info(res["file"])
+            self.assertEqual((v["width"], v["height"]), size, shape)
+
+    def test_original_sound_can_be_kept_quietly(self):
+        off = render.render(self.plan(), self.dir / "q_off", "r", lambda *a: None, synth=fake_synth)
+        quiet = render.render(self.plan(sound="quiet"), self.dir / "q_on", "r", lambda *a: None, synth=fake_synth)
+        self.assertAlmostEqual(off["seconds"], quiet["seconds"], delta=0.3)
+        _, _, a = self.info(quiet["file"])
+        self.assertEqual(a["codec_name"], "aac")
+
+    def test_a_range_past_the_end_is_explained_before_any_work(self):
+        p = self.plan()
+        p["parts"][0]["ranges"][0].update(start=500.0, end=520.0)
+        calls = []
+        with self.assertRaises(render.RenderError) as cm:
+            render.render(p, self.dir / "bad", "r", lambda *a: None, synth=lambda *a: calls.append(1) or fake_synth(*a))
+        self.assertIn("Part 1", str(cm.exception))
+        self.assertIn("past the end", str(cm.exception))
+        self.assertEqual(calls, [], "nothing was spoken: the plan was checked first")
+
+    def test_a_range_that_runs_over_the_end_is_trimmed(self):
+        p = self.plan()
+        p["parts"] = [{"label": "x", "text": "Short line here for the test.", "ranges": [{"file": self.clips[2], "name": "V3.mp4", "start": 4.0, "end": 99.0}]}]
+        res = render.render(p, self.dir / "trim", "r", lambda *a: None, synth=fake_synth)
+        self.assertAlmostEqual(res["parts"][0]["source_seconds"], 2.0, delta=0.2)
+
+    def test_an_empty_plan_is_refused(self):
+        with self.assertRaises(render.RenderError):
+            render.render(self.plan(parts=[]), self.dir / "none", "r", lambda *a: None, synth=fake_synth)
+
+    def test_loudness_is_near_the_platform_level(self):
+        res = render.render(self.plan(), self.dir / "loud", "r", lambda *a: None, synth=fake_synth)
+        p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(res["file"]), "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True)
+        import re
+        lufs = float(re.findall(r"\bI:\s+(-?[0-9.]+)\s+LUFS", p.stderr)[-1])
+        self.assertTrue(-17 <= lufs <= -12, lufs)
+
+
+@unittest.skipUnless(HAVE_FFMPEG and HAVE_AUDIO and (Path(os.environ.get("VIBE_MODELS_DIR", "")) / voice.MODEL_FILE).exists(), "needs the real voice model (set VIBE_MODELS_DIR)")
+class RealVoice(unittest.TestCase):
+    def test_the_real_voice_speaks_every_listed_voice(self):
+        for v in ("am_michael", "bm_george"):
+            samples, sr = voice.synth_text("I never touch the keyboard.", v, 1.0, lambda *a: None)
+            self.assertEqual(sr, 24000)
+            self.assertGreater(len(samples) / sr, 1.2)
+            self.assertGreater(float(np.abs(samples).max()), 0.05, "not silence")
+
+
+if __name__ == "__main__":
+    unittest.main()

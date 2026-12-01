@@ -24,6 +24,9 @@ import { isAllowedAddress } from './net.mjs'
 import { rangeOf } from './exports.mjs'
 import { FORMATS } from './projects.mjs'
 import { buildBrief, cleanReport, reportKey } from './brief.mjs'
+import { VOICES, VOICE_LABELS, parsePlan, slug } from './plan.mjs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 
 const ID12 = /^[0-9a-f]{12}$/
 const ids12 = (v, max) => Array.isArray(v) && v.length > 0 && v.length <= max && v.every((x) => typeof x === 'string' && ID12.test(x))
@@ -96,7 +99,7 @@ function readBody(req) {
   })
 }
 
-export function createApp({ config, auth, vibe, uploads = null, exports = null, projects = null, library = null, queue = null, log = () => {} }) {
+export function createApp({ config, auth, vibe, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
   const files = pageFiles()
   /** The saved report of an uploaded video: the id remembered when it was analysed, or (for older ones) the id its file would have. */
   function reportIdFor(u) {
@@ -204,6 +207,36 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
           return send(res, queue ? 200 : 404, queue ? queue.stop() : { error: 'Not available.' })
         case '/api/queue/clear':
           return send(res, queue ? 200 : 404, queue ? queue.clearFinished() : { error: 'Not available.' })
+        case '/api/voices':
+          return send(res, 200, { voices: VOICES.map((id) => ({ id, label: VOICE_LABELS[id] })) })
+        case '/api/voice-test': {
+          const r = vibe.startVoiceTest(Array.isArray(body.voices) ? body.voices.filter((v) => VOICES.includes(v)) : [])
+          log(r.error ? `voice test refused: ${r.error}\n` : `voice test started ${r.id}\n`)
+          return send(res, r.error ? 400 : 200, r)
+        }
+        case '/api/plan/render': {
+          if (!uploads || !projects) return send(res, 404, { error: 'Not available.' })
+          if (!uploadsDir) return send(res, 404, { error: 'Not available.' })
+          const pr = projects.get(String(body.project ?? ''))
+          if (!pr) return send(res, 400, { error: 'Open a project first.' })
+          const videos = uploads.list(pr.id).filter((u) => u.status === 'done').map((u) => ({ id: u.id, name: u.name, path: uploads.pathOf(u.id) })).filter((v) => v.path)
+          if (!videos.length) return send(res, 400, { error: 'There are no videos in this project yet.' })
+          const { plan, errors } = parsePlan(String(body.text ?? '').slice(0, 20000), videos, {
+            voice: VOICES.includes(body.voice) ? body.voice : undefined,
+            speed: Number(body.speed) >= 0.8 && Number(body.speed) <= 1.3 ? Number(body.speed) : undefined,
+            sound: body.sound === 'quiet' ? 'quiet' : body.sound === 'off' ? 'off' : undefined,
+            reframe: body.reframe === 'fill' ? 'fill' : body.reframe === 'fit' ? 'fit' : undefined,
+            shape: pr.format,
+          })
+          if (!plan) return send(res, 400, { error: errors[0], errors })
+          const dir = join(uploadsDir, 'plans')
+          mkdirSync(dir, { recursive: true })
+          const file = join(dir, `${randomBytes(6).toString('hex')}.json`)
+          writeFileSync(file, JSON.stringify({ name: pr.name, ...plan }))
+          const r = vibe.startRender(file, `${slug(pr.name)}-reel`)
+          log(r.error ? `render refused: ${r.error}\n` : `render started ${r.id}: ${plan.parts.length} parts, voice ${plan.voice}\n`)
+          return send(res, r.error ? 400 : 200, r.error ? r : { ...r, parts: plan.parts.length })
+        }
         case '/api/graphics-test': {
           const r = vibe.startGraphicsTest()
           log(r.error ? `graphics test refused: ${r.error}\n` : `graphics test started ${r.id}\n`)

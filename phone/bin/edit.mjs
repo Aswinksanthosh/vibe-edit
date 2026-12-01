@@ -30,7 +30,7 @@ for (const pr of projects.list()) library.ensure(pr.folder) // every project has
 uploads.cleanup()
 const queue = createQueue({ vibe, uploads, statePath: join(uploadDir, 'queue.json'), log })
 const exports = createExports({ dir: join(projectDir, 'exports') })
-const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, exports, projects, library, queue, log })
+const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, exports, projects, library, queue, uploadsDir: uploadDir, log })
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') process.exit(0)
   log(`server error: ${err.message}\n`)

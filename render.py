@@ -1,0 +1,199 @@
+"""render.py: turn an edit plan (parts = video ranges + a voice-over line) into one finished video with ffmpeg.
+
+For every part the voice line is spoken first; the video ranges of that part are then sped up or slowed (never below
+0.8x, never above 8x) so they last exactly as long as the voice line (a last frame is held if the video is too short,
+the end is trimmed if it is too long). Everything is joined, reframed to the project's shape, the original sound is removed
+(or kept quietly) and the loudness is set to the level Instagram/YouTube aim for (-14 LUFS).
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Callable
+
+import voice as voice_mod
+
+SHAPES = {"vertical": (1080, 1920), "horizontal": (1920, 1080), "square": (1080, 1080)}
+PART_GAP = 0.35  # breathing room after each voice line (seconds)
+LAST_GAP = 0.6
+MIN_SPEED, MAX_SPEED = 0.8, 8.0
+FPS = 30
+Progress = Callable[[float, str], None]
+
+
+class RenderError(RuntimeError):
+    pass
+
+
+def ff(*args: str) -> list[str]:
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        raise RenderError("ffmpeg was not found. Run Install.cmd.")
+    return [exe, "-hide_banner", "-loglevel", "error", "-y", *args]
+
+
+def run(cmd: list[str], what: str) -> None:
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode != 0:
+        raise RenderError(f"{what} failed: {p.stderr.strip()[-400:]}")
+
+
+def probe(path: str) -> dict:
+    exe = shutil.which("ffprobe")
+    if not exe:
+        raise RenderError("ffprobe was not found. Run Install.cmd.")
+    p = subprocess.run([exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RenderError(f"Could not read {Path(path).name}: {p.stderr.strip()[-200:]}")
+    d = json.loads(p.stdout)
+    return {"duration": float(d.get("format", {}).get("duration") or 0), "has_audio": any(s.get("codec_type") == "audio" for s in d.get("streams", []))}
+
+
+def speed_factor(source_seconds: float, voice_seconds: float) -> float:
+    """How much faster the video must play to last as long as the voice line (kept within sensible limits)."""
+    if voice_seconds <= 0:
+        raise RenderError("A voice line came out empty.")
+    return max(MIN_SPEED, min(MAX_SPEED, source_seconds / voice_seconds))
+
+
+def atempo_chain(f: float) -> str:
+    """ffmpeg's atempo handles 0.5-2 per step, so a big change is several steps."""
+    steps = []
+    while f > 2.0:
+        steps.append("atempo=2.0")
+        f /= 2.0
+    while f < 0.5:
+        steps.append("atempo=0.5")
+        f /= 0.5
+    steps.append(f"atempo={f:.5f}")
+    return ",".join(steps)
+
+
+def reframe_filter(w: int, h: int, mode: str) -> str:
+    if mode == "fill":  # crop to fill the whole frame
+        return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
+    # fit: the whole picture, centred, on a blurred copy of itself (nothing is cropped)
+    # the blurred background is made at a quarter of the size and scaled up: the same look, far less work
+    sw, sh = w // 4, h // 4
+    return (f"split[a][b];[a]scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},boxblur=8:3,scale={w}:{h}[bg];"
+            f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1")
+
+
+def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: int, mode: str, out: Path) -> list[str]:
+    ins: list[str] = []
+    chains = []
+    for i, r in enumerate(ranges):
+        ins += ["-ss", f"{r['start']:.3f}", "-t", f"{r['end'] - r['start']:.3f}", "-i", r["file"]]
+        chains.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={FPS},{reframe_filter(w, h, mode)},format=yuv420p[v{i}]")
+    joined = "".join(f"[v{i}]" for i in range(len(ranges)))
+    graph = ";".join(chains) + f";{joined}concat=n={len(ranges)}:v=1:a=0[c];[c]setpts=PTS/{factor:.6f},tpad=stop_mode=clone:stop_duration={target + 5:.3f},trim=duration={target:.3f},setpts=PTS-STARTPTS,fps={FPS}[v]"
+    return ff(*ins, "-filter_complex", graph, "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", str(out))
+
+
+def part_audio_cmd(ranges: list[dict], has_audio: list[bool], factor: float, target: float, out: Path) -> list[str]:
+    """The original sound of one part, sped like its video, as a 48 kHz stereo wav exactly `target` seconds long."""
+    ins: list[str] = []
+    chains = []
+    for i, r in enumerate(ranges):
+        dur = r["end"] - r["start"]
+        if has_audio[i]:
+            ins += ["-ss", f"{r['start']:.3f}", "-t", f"{dur:.3f}", "-i", r["file"]]
+            chains.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a{i}]")
+        else:
+            ins += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+            chains.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
+    joined = "".join(f"[a{i}]" for i in range(len(ranges)))
+    graph = ";".join(chains) + f";{joined}concat=n={len(ranges)}:v=0:a=1[c];[c]{atempo_chain(factor)},apad=whole_dur={target:.3f},atrim=duration={target:.3f}[a]"
+    return ff(*ins, "-filter_complex", graph, "-map", "[a]", "-ar", "48000", "-ac", "2", str(out))
+
+
+def unique_name(out_dir: Path, base: str) -> Path:
+    p = out_dir / f"{base}.mp4"
+    n = 2
+    while p.exists():
+        p = out_dir / f"{base} ({n}).mp4"
+        n += 1
+    return p
+
+
+def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=None) -> dict:
+    """Makes the video. Returns {"file": Path, "seconds": float, "parts": [...]}."""
+    synth = synth or voice_mod.synth_text
+    parts = plan["parts"]
+    if not parts:
+        raise RenderError("The plan has no parts.")
+    w, h = SHAPES.get(plan.get("shape", "vertical"), SHAPES["vertical"])
+    mode = plan.get("reframe", "fit")
+    quiet = plan.get("sound") == "quiet"
+    vname = plan.get("voice", voice_mod.DEFAULT_VOICE)
+    speed = float(plan.get("speed", 1.0))
+
+    # 1. check every video range before spending time on anything else
+    info: dict[str, dict] = {}
+    for n, part in enumerate(parts, 1):
+        for r in part["ranges"]:
+            if r["file"] not in info:
+                info[r["file"]] = probe(r["file"])
+            dur = info[r["file"]]["duration"]
+            if r["start"] >= dur - 0.2:
+                raise RenderError(f"Part {n}: {r['start']:.0f}s is past the end of {r.get('name', 'the video')} ({dur:.0f}s long).")
+            r["end"] = min(r["end"], dur)
+            if r["end"] - r["start"] < 0.3:
+                raise RenderError(f"Part {n}: the range in {r.get('name', 'the video')} is too short.")
+
+    work = Path(tempfile.mkdtemp(prefix="vibe-render-"))
+    try:
+        import numpy as np  # type: ignore
+        import soundfile as sf  # type: ignore
+
+        # 2. the voice, one line at a time
+        voice_chunks, targets, voice_secs = [], [], []
+        for i, part in enumerate(parts):
+            progress(15 + 25 * i / len(parts), f"Speaking part {i + 1} of {len(parts)}")
+            samples, sr = synth(part["text"], vname, speed, progress)
+            vs = len(samples) / sr
+            gap = LAST_GAP if i == len(parts) - 1 else PART_GAP
+            voice_secs.append(vs)
+            targets.append(vs + gap)
+            voice_chunks.append(np.concatenate([samples, np.zeros(int(sr * gap), dtype=np.float32)]))
+        voice_wav = work / "voice.wav"
+        sf.write(str(voice_wav), np.concatenate(voice_chunks), sr)
+
+        # 3. the video of each part, timed to its voice line
+        results, video_parts, audio_parts = [], [], []
+        for i, part in enumerate(parts):
+            progress(40 + 45 * i / len(parts), f"Cutting part {i + 1} of {len(parts)}")
+            src = sum(r["end"] - r["start"] for r in part["ranges"])
+            f = speed_factor(src, targets[i])
+            vid = work / f"part{i}.mp4"
+            run(part_video_cmd(part["ranges"], f, targets[i], w, h, mode, vid), f"Cutting part {i + 1}")
+            video_parts.append(vid)
+            if quiet:
+                aud = work / f"part{i}.wav"
+                run(part_audio_cmd(part["ranges"], [info[r["file"]]["has_audio"] for r in part["ranges"]], f, targets[i], aud), f"The original sound of part {i + 1}")
+                audio_parts.append(aud)
+            results.append({"label": part.get("label", str(i + 1)), "voice_seconds": round(voice_secs[i], 2), "source_seconds": round(src, 2), "speed": round(f, 2), "slot_seconds": round(targets[i], 2)})
+
+        # 4. join, mix and set the loudness
+        progress(88, "Joining everything")
+        listing = work / "list.txt"
+        listing.write_text("".join(f"file '{p.as_posix()}'\n" for p in video_parts), encoding="utf-8")
+        out = unique_name(out_dir, base_name)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        cmd_in = ["-f", "concat", "-safe", "0", "-i", str(listing), "-i", str(voice_wav)]
+        if quiet:
+            bg_list = work / "bg.txt"
+            bg_list.write_text("".join(f"file '{p.as_posix()}'\n" for p in audio_parts), encoding="utf-8")
+            cmd_in += ["-f", "concat", "-safe", "0", "-i", str(bg_list)]
+            audio_graph = "[1:a]aresample=48000,aformat=channel_layouts=stereo[v];[2:a]volume=0.12[b];[v][b]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+        else:
+            audio_graph = "[1:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+        run(ff(*cmd_in, "-filter_complex", audio_graph, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)), "Joining the parts")
+        total = probe(str(out))["duration"]
+        progress(98, "Done")
+        return {"file": out, "seconds": total, "parts": results, "size": (w, h)}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

@@ -61,6 +61,19 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
     return begin({ label: 'Motion graphics test', argv: [], command: graphics, ready: () => existsSync(graphics[1]) }, 'en')
   }
 
+  /** Says one sentence in several voices (see `vibe.py voice-test`). Only voice ids from the fixed list are accepted. */
+  function startVoiceTest(voices = []) {
+    const list = [...new Set(voices)]
+    if (list.some((v) => !/^[a-z]{2}_[a-z]+$/.test(String(v)))) return { error: 'Unknown voice.' }
+    return begin({ label: 'Voice test', argv: [], command: [...command, 'voice-test', ...(list.length ? ['--voices', list.join(',')] : [])] }, 'en')
+  }
+
+  /** Makes the video from a plan file the SERVER wrote (see phone/src/plan.mjs). `name` is a safe file base name. */
+  function startRender(planFile, name) {
+    if (!planFile || !/^[\w .()-]{1,60}$/.test(String(name))) return { error: 'Bad plan.' }
+    return begin({ label: 'Making the video', argv: [], command: [...command, 'render', '--plan', planFile, '--name', String(name)] }, 'en')
+  }
+
   function begin(target, lang) {
     if (!LANGS.includes(lang)) return { error: 'Unknown language.' }
     if (!(target.ready ? target.ready() : available())) return { error: 'vibe-edit was not found next to the other projects. Clone it into the same folder and run its Install.cmd.' }
@@ -160,5 +173,5 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
     return { removed: n }
   }
 
-  return { start, startFile, startGraphicsTest, stop, remove, clear, job, reports, report, hasReport, available, running: () => (running ? jobs.get(running) : null) }
+  return { start, startFile, startGraphicsTest, startVoiceTest, startRender, stop, remove, clear, job, reports, report, hasReport, available, running: () => (running ? jobs.get(running) : null) }
 }

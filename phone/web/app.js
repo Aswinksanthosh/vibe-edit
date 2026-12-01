@@ -8,7 +8,11 @@ if (key) $('manifest').href = `manifest.webmanifest?k=${encodeURIComponent(key)}
 async function api(path, body = {}) {
   const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify(body) })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `Error ${res.status}`)
+  if (!res.ok) {
+    const e = new Error(data.error || `Error ${res.status}`)
+    e.details = data.errors // a list of problems (for example in a pasted plan)
+    throw e
+  }
   return data
 }
 

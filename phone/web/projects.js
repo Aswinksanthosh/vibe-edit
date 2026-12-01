@@ -89,8 +89,10 @@ async function openProject(p) {
   $('padd').hidden = Boolean(p.unsorted)
   try {
     $('pgoal').value = localStorage.getItem(`vibe-goal-${p.id}`) || ''
+    $('plantext').value = localStorage.getItem(`vibe-plan-${p.id}`) || ''
   } catch {
     $('pgoal').value = ''
+    $('plantext').value = ''
   }
   $('pfoot').hidden = Boolean(p.unsorted)
   showView('project')
@@ -110,6 +112,7 @@ function paintClips() {
   const box = $('pclips')
   box.replaceChildren()
   $('pcopy').hidden = !clips.some((c) => c.status === 'done')
+  $('pplan').hidden = $('pcopy').hidden || Boolean(cur?.unsorted)
   if (!clips.length) {
     const p = document.createElement('p')
     p.className = 'hint'
@@ -450,6 +453,68 @@ $('pbrief').addEventListener('click', async () => {
     vSay(err.message, true)
   }
   $('pbrief').disabled = false
+})
+
+// ---- make the video from a plan: voice-over + cuts, on the laptop ---------------------------------------------------
+let voicesLoaded = false
+async function loadVoices() {
+  if (voicesLoaded) return
+  try {
+    const { voices } = await api('/api/voices')
+    const sel = $('planvoice')
+    sel.replaceChildren()
+    for (const v of voices) {
+      const o = document.createElement('option')
+      o.value = v.id
+      o.textContent = `${v.id.replace(/^[a-z]+_/, '').replace(/^./, (c) => c.toUpperCase())}: ${v.label}`
+      sel.append(o)
+    }
+    try {
+      sel.value = localStorage.getItem('vibe-voice') || 'am_michael'
+    } catch {
+      sel.value = 'am_michael'
+    }
+    voicesLoaded = true
+  } catch {
+    // the default voice is used
+  }
+}
+$('plantext').addEventListener('focus', loadVoices)
+$('planvoice').addEventListener('change', () => {
+  try {
+    localStorage.setItem('vibe-voice', $('planvoice').value)
+  } catch {
+    // remembered only for this visit
+  }
+})
+
+$('planmake').dataset.busy = '1'
+$('planmake').addEventListener('click', async () => {
+  const text = $('plantext').value
+  try {
+    localStorage.setItem(`vibe-plan-${cur.id}`, text)
+  } catch {
+    // the plan is just remembered for next time
+  }
+  $('vresult').hidden = true
+  $('planinfo').textContent = ''
+  vSay('Checking the plan...')
+  try {
+    const r = await api('/api/plan/render', { project: cur.id, text, voice: $('planvoice').value || undefined, sound: $('plansound').value, speed: Number($('planspeed').value), reframe: $('planframe').value })
+    vSay(`Making the video from ${plural(r.parts, 'part')}...`)
+    $('vbar').value = 0
+    $('vstep').textContent = 'Starting'
+    const j = await follow(r.id)
+    reportJob(j)
+    if (j && j.status === 'done') {
+      showTab('graphics')
+      loadExports()
+    }
+  } catch (err) {
+    vSay(err.message, true)
+    $('planinfo').textContent = err.details && err.details.length > 1 ? err.details.join('\n') : ''
+    $('planinfo').className = 'hint small-hint bad'
+  }
 })
 
 // ---- rename / delete the project, back ----------------------------------------------------------------------------

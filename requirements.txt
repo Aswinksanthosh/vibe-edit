@@ -2,3 +2,5 @@ yt-dlp
 faster-whisper
 nvidia-cublas-cu12; sys_platform == "win32"
 nvidia-cudnn-cu12==9.*; sys_platform == "win32"
+kokoro-onnx
+soundfile

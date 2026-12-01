@@ -439,6 +439,50 @@ def cmd_analyze(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_voice_test(a: argparse.Namespace) -> int:
+    """The same sentence in several voices, saved to exports/ so they can be played on the phone."""
+    import voice as vm
+
+    wanted = [v.strip() for v in a.voices.split(",") if v.strip()] or list(vm.VOICES)
+    bad = [v for v in wanted if v not in vm.VOICES]
+    if bad:
+        log(f"unknown voice: {', '.join(bad)}")
+        return 2
+    out_dir = ROOT / "exports"
+    out_dir.mkdir(exist_ok=True)
+    lines = []
+    try:
+        import soundfile as sf  # type: ignore
+
+        for i, v in enumerate(wanted):
+            progress(10 + 85 * i / len(wanted), f"Speaking with {v}")
+            samples, sr = vm.synth_text(vm.SAMPLE_TEXT, v, 1.0, progress)
+            sf.write(str(out_dir / f"voice-test-{v}.wav"), samples, sr)
+            lines.append(f"- voice-test-{v}.wav: {vm.VOICES[v]}, {len(samples) / sr:.1f} s")
+    except (vm.VoiceError, ImportError) as e:
+        log(f"error: {e}")
+        return 1
+    print("# Voice test: it works\n\nSaid the same sentence in " + str(len(lines)) + " voices (free, on this laptop, no internet needed after the first download):\n\n" + "\n".join(lines) + "\n\nFind them under Graphics > Made by the laptop, tap Play on each, and tell Claude which voice you like. Then choose it when you make the video.")
+    return 0
+
+
+def cmd_render(a: argparse.Namespace) -> int:
+    """Makes the video from a plan file written by the phone page (see phone/src/plan.mjs)."""
+    import render as rd
+    import voice as vm
+
+    try:
+        plan = json.loads(Path(a.plan).read_text(encoding="utf-8"))
+        res = rd.render(plan, ROOT / "exports", a.name, progress)
+    except (rd.RenderError, vm.VoiceError, OSError, ValueError, KeyError) as e:
+        log(f"error: {e}")
+        return 1
+    w, h = res["size"]
+    rows = "\n".join(f"{i}. {p['label']}: voice {p['voice_seconds']} s, video {p['source_seconds']} s, played at {p['speed']}x" for i, p in enumerate(res["parts"], 1))
+    print(f"# Video made: {res['file'].name}\nOUTPUT: {res['file'].name}\n\nLength {res['seconds']:.1f} s, {w}x{h}, voice {plan.get('voice')}, original sound {'kept quietly' if plan.get('sound') == 'quiet' else 'removed'}.\n\n{rows}\n\nFind it under Graphics > Made by the laptop: Play it, then Download it to your phone.")
+    return 0
+
+
 def cmd_doctor(_: argparse.Namespace) -> int:
     ok = True
 
@@ -485,6 +529,13 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--cookies", metavar="FILE", help="cookies.txt exported from your browser")
     an.add_argument("--force", action="store_true", help="redo even if a saved report exists")
     an.set_defaults(fn=cmd_analyze)
+    vt = sub.add_parser("voice-test", help="say one sentence in several free voices")
+    vt.add_argument("--voices", default="", help="comma-separated voice ids (default: all the listed English male voices)")
+    vt.set_defaults(fn=cmd_voice_test)
+    rn = sub.add_parser("render", help="make the video from a plan file")
+    rn.add_argument("--plan", required=True, help="the plan file (JSON) written by the phone page")
+    rn.add_argument("--name", default="reel", help="base name of the video file")
+    rn.set_defaults(fn=cmd_render)
     dr = sub.add_parser("doctor", help="check that everything is installed")
     dr.set_defaults(fn=cmd_doctor)
     args = ap.parse_args(argv)
