@@ -466,6 +466,7 @@ async function loadVoices() {
     const sel = $('planvoice')
     sel.replaceChildren()
     for (const v of voices) {
+      if (v.id === 'original') continue // "my own voice" is chosen with the Voice dropdown above, not here
       const o = document.createElement('option')
       o.value = v.id
       o.textContent = v.id === 'original' ? v.label : `${v.id.replace(/^[a-z]+_/, '').replace(/^./, (c) => c.toUpperCase())}: ${v.label}`
@@ -564,6 +565,21 @@ $('planclear').addEventListener('click', () => {
   savePlan()
   renderPlanLines()
 })
+function showVoiceOptions() {
+  $('aiopts').hidden = $('planmode').value === 'own' // AI voice, speed and background sound only matter when a new voice is made
+  try {
+    localStorage.setItem('vibe-voicemode', $('planmode').value)
+  } catch {
+    // remembered only for this visit
+  }
+}
+$('planmode').addEventListener('change', showVoiceOptions)
+try {
+  $('planmode').value = localStorage.getItem('vibe-voicemode') === 'own' ? 'own' : 'ai'
+} catch {
+  // the AI voice is the default
+}
+showVoiceOptions()
 $('planvoice').addEventListener('change', () => {
   try {
     localStorage.setItem('vibe-voice', $('planvoice').value)
@@ -584,7 +600,7 @@ $('planmake').addEventListener('click', async () => {
   $('planinfo').textContent = ''
   vSay('Checking the plan...')
   try {
-    const r = await api('/api/plan/render', { project: cur.id, text, voice: $('planvoice').value || undefined, sound: $('plansound').value, shape: $('planshape').value, speed: Number($('planspeed').value), reframe: $('planframe').value, captions: $('plancaps').value, title: $('plantitle').value.trim() || undefined })
+    const r = await api('/api/plan/render', { project: cur.id, text, voice: $('planmode').value === 'own' ? 'original' : $('planvoice').value || undefined, sound: $('plansound').value, shape: $('planshape').value, speed: Number($('planspeed').value), reframe: $('planframe').value, captions: $('plancaps').value, title: $('plantitle').value.trim() || undefined })
     vSay(`Making the video from ${plural(r.parts, 'part')}...`)
     $('vbar').value = 0
     $('vstep').textContent = 'Starting'

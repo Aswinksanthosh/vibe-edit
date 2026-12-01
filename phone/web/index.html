@@ -112,24 +112,32 @@
       </div>
       <div id="planlines" aria-label="Lines of the plan"></div>
       <div class="row">
-        <select id="planvoice" aria-label="Voice"></select>
-        <select id="plansound" aria-label="Original sound">
-          <option value="off">Sound: off</option>
-          <option value="quiet">Sound: quiet</option>
-        </select>
-      </div>
-      <div class="row">
-        <select id="planspeed" aria-label="Voice speed">
-          <option value="0.9">Voice: slower</option>
-          <option value="1" selected>Voice: normal</option>
-          <option value="1.1">Voice: faster</option>
-          <option value="1.2">Voice: fastest</option>
+        <select id="planmode" aria-label="Which voice">
+          <option value="ai">Voice: new AI voice</option>
+          <option value="own">Voice: my own (original)</option>
         </select>
         <select id="planshape" aria-label="Video shape">
           <option value="vertical">Portrait 9:16</option>
           <option value="horizontal">Landscape 16:9</option>
           <option value="square">Square 1:1</option>
         </select>
+      </div>
+      <div id="aiopts">
+        <div class="row">
+          <select id="planvoice" aria-label="AI voice"></select>
+          <select id="planspeed" aria-label="Voice speed">
+            <option value="0.9">Speed: slower</option>
+            <option value="1" selected>Speed: normal</option>
+            <option value="1.1">Speed: faster</option>
+            <option value="1.2">Speed: fastest</option>
+          </select>
+        </div>
+        <div class="row">
+          <select id="plansound" aria-label="Original sound under the voice">
+            <option value="off">Original sound: off</option>
+            <option value="quiet">Original sound: quiet</option>
+          </select>
+        </div>
       </div>
       <div class="row">
         <select id="planframe" aria-label="Picture">
@@ -145,7 +153,7 @@
         <input id="plantitle" type="text" maxlength="40" autocomplete="off" placeholder="Title on screen (optional)">
       </div>
       <button id="planmake" type="button" class="primary wide">Make the video</button>
-      <p id="planinfo" class="hint small-hint">The laptop speaks each line with a free voice, fits the video to it, cuts and joins the ranges, and exports. It takes a few minutes. The result appears under Graphics, Made by the laptop. The first time it downloads the voice (about 120 MB).</p>
+      <p id="planinfo" class="hint small-hint">With "new AI voice" the laptop speaks each line with a free voice and fits the video to it; with "my own" it keeps the video's sound and captions it from the transcript (analyse the videos first). Then it cuts, joins and exports. It takes a few minutes. The result appears under Graphics, Made by the laptop. The first time it downloads the voice (about 120 MB).</p>
     </div>
 
     <div id="vup"></div>
