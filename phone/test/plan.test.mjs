@@ -222,6 +222,17 @@ describe('plan and voice routes', () => {
     assert.equal(plan.voice, 'original')
     assert.deepEqual(plan.parts[0].ranges[0].segments.map((x) => x.text), ['inside'])
   })
+  test('the shape picked on the page is used (and the project\'s shape when none or a wrong one is sent)', async () => {
+    const shapeOf = async (extra) => {
+      const r = await json('/api/plan/render', { project: p1.id, text: '| Video 1 0:00-0:05 | hi |', ...extra })
+      const args = JSON.parse((await done(r.id)).report.split('\n')[1])
+      return JSON.parse(readFileSync(args[2], 'utf8')).shape
+    }
+    assert.equal(await shapeOf({ shape: 'horizontal' }), 'horizontal')
+    assert.equal(await shapeOf({ shape: 'square' }), 'square')
+    assert.equal(await shapeOf({}), 'vertical')
+    assert.equal(await shapeOf({ shape: '../x' }), 'vertical')
+  })
   test('rendering: the table is read, a plan file is written with the project\'s real files, and the tool is started with safe arguments', async () => {
     const text = '| Hook | Video 2 0:05-0:15 | "Never touch the keyboard." |\n| Next | Part 1 0:00-0:10 + 0:20-0:30 | Everything starts by itself. |'
     const r = await json('/api/plan/render', { project: p1.id, text, voice: 'bm_george', speed: 1.1, sound: 'quiet' })

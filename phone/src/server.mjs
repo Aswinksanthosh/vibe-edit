@@ -229,7 +229,7 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
             reframe: body.reframe === 'fill' ? 'fill' : body.reframe === 'fit' ? 'fit' : undefined,
             captions: body.captions === 'off' ? 'off' : body.captions === 'on' ? 'on' : undefined,
             title: typeof body.title === 'string' ? body.title : undefined,
-            shape: pr.format,
+            shape: ['vertical', 'horizontal', 'square'].includes(body.shape) ? body.shape : pr.format,
           })
           if (!plan) return send(res, 400, { error: errors[0], errors })
           if (plan.voice === OWN_VOICE) {
