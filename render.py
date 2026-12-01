@@ -61,6 +61,15 @@ def speed_factor(source_seconds: float, voice_seconds: float) -> float:
     return max(MIN_SPEED, min(MAX_SPEED, source_seconds / voice_seconds))
 
 
+def speed_note(f: float) -> str:
+    """A plain-words flag for a part whose video plays too fast to follow (or is held because the video is too short)."""
+    if f > 3.5:
+        return " <- TOO FAST to follow: use a shorter time range, or a longer voice line"
+    if f <= MIN_SPEED + 0.02:
+        return " (the video was shorter than the voice, so its last frame is held)"
+    return ""
+
+
 def atempo_chain(f: float) -> str:
     """ffmpeg's atempo handles 0.5-2 per step, so a big change is several steps."""
     steps = []

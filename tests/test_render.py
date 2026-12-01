@@ -36,6 +36,12 @@ class Maths(unittest.TestCase):
         with self.assertRaises(render.RenderError):
             render.speed_factor(10, 0)
 
+    def test_parts_that_play_too_fast_are_flagged_in_plain_words(self):
+        self.assertEqual(render.speed_note(2.8), "")
+        self.assertIn("TOO FAST", render.speed_note(5.2))
+        self.assertIn("shorter time range", render.speed_note(8.0))
+        self.assertIn("last frame is held", render.speed_note(0.8))
+
     def test_atempo_chain_multiplies_back_to_the_speed(self):
         for f in (0.8, 1.0, 1.7, 2.0, 3.0, 6.0, 8.0):
             steps = [float(s.split("=")[1]) for s in render.atempo_chain(f).split(",")]

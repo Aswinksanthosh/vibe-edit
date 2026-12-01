@@ -480,7 +480,7 @@ def cmd_render(a: argparse.Namespace) -> int:
         log(f"error: {e}")
         return 1
     w, h = res["size"]
-    rows = "\n".join(f"{i}. {p['label']}: voice {p['voice_seconds']} s, video {p['source_seconds']} s, played at {p['speed']}x" for i, p in enumerate(res["parts"], 1))
+    rows = "\n".join(f"{i}. {p['label']}: voice {p['voice_seconds']} s, video {p['source_seconds']} s, played at {p['speed']}x{rd.speed_note(p['speed'])}" for i, p in enumerate(res["parts"], 1))
     print(f"# Video made: {res['file'].name}\nOUTPUT: {res['file'].name}\n\nLength {res['seconds']:.1f} s, {w}x{h}, voice {plan.get('voice')}, original sound {'kept quietly' if plan.get('sound') == 'quiet' else 'removed'}.\n\n{rows}\n\nFind it under Graphics > Made by the laptop: Play it, then Download it to your phone.")
     return 0
 
