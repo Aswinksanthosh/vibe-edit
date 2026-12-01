@@ -148,7 +148,7 @@ describe('page and network', () => {
     }
     const m = await (await fetch(`http://127.0.0.1:${port}/manifest.webmanifest?k=${key}`)).json()
     assert.equal(m.name, 'Vibe Edit · ROG')
-    assert.match(await (await fetch(`http://127.0.0.1:${port}/theme.css`)).text(), /--accent:#ff2bd6/, 'the laptop\'s colour')
+    assert.match(await (await fetch(`http://127.0.0.1:${port}/theme.css`)).text(), /--accent:#ff5fae/, 'the laptop\'s colour')
     assert.equal(m.start_url, `/?k=${key}`)
     assert.equal((await (await fetch(`http://127.0.0.1:${port}/manifest.webmanifest?k=bad`)).json()).start_url, '/')
   })
