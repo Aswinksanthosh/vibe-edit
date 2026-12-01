@@ -234,6 +234,30 @@ class Rendering(unittest.TestCase):
         marks = render.original_marks(plan["parts"][0])
         self.assertEqual([round(m["start"], 1) for m in marks], [1.0, 4.5])
 
+    def test_screenshots_take_the_right_side_of_a_landscape_video_and_take_turns(self):
+        pics = []
+        for n, colour in enumerate(("0xcc3300", "0x00aa44")):
+            f = self.dir / f"shot{n}.png"
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"color=c={colour}:s=300x640", "-frames:v", "1", str(f)], check=True)
+            pics.append({"file": str(f), "name": f"s{n}"})
+        plan = {"voice": "original", "shape": "horizontal", "reframe": "fit", "captions": False, "badges": False, "parts": [
+            {"label": "1", "text": "", "ranges": [{"file": self.clips[0], "name": "V1.mp4", "start": 1.0, "end": 7.0}], "shots": pics}]}
+        res = render.render(plan, self.dir / "shots", "s", lambda *a: None)
+        self.assertEqual(res["size"], (1920, 1080))
+        self.assertAlmostEqual(res["seconds"], 6.0, delta=0.3)
+
+        def pixel(t):
+            raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(t), "-i", str(res["file"]), "-frames:v", "1", "-vf", "crop=4:4:1650:540", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+            return tuple(raw[:3])
+        first, second = pixel(1), pixel(5)
+        self.assertGreater(first[0], 150)  # reddish: the first screenshot
+        self.assertGreater(second[1], 120)  # greenish: the second one, later in the part
+        self.assertLess(second[0], 80)
+        with self.assertRaises(render.RenderError):  # not for a portrait video
+            render.render({**plan, "shape": "vertical"}, self.dir / "shots2", "s", lambda *a: None)
+        with self.assertRaises(render.RenderError):  # a missing picture is explained
+            render.render({**plan, "parts": [{**plan["parts"][0], "shots": [{"file": "/nope.png", "name": "gone"}]}]}, self.dir / "shots3", "s", lambda *a: None)
+
     def test_original_sound_can_be_kept_quietly(self):
 
         off = render.render(self.plan(), self.dir / "q_off", "r", lambda *a: None, synth=fake_synth)

@@ -151,6 +151,14 @@
       <p id="planinfo" class="hint small-hint">With "new AI voice" the laptop speaks each line with a free voice and fits the video to it; with "my own" it keeps the video's sound and captions it from the transcript (analyse the videos first). Then it cuts, joins and exports. It takes a few minutes. The result appears under Graphics, Made by the laptop. The first time it downloads the voice (about 120 MB).</p>
     </div>
 
+    <div id="pshots" class="card" hidden>
+      <h3 class="inner">Screenshots for the side</h3>
+      <p class="hint small-hint">Add pictures from your phone (for example your remote page). In a landscape (16:9) video they show at the right side of a part: in the plan write the part's video, then <b>+ Shot 1</b>. Two or more shots in one part take turns.</p>
+      <button id="shotadd" type="button" class="primary wide">Add screenshots</button>
+      <div id="shotlist"></div>
+      <p id="shotinfo" class="hint small-hint"></p>
+    </div>
+
     <div id="vup"></div>
     <div id="pclips"></div>
     <div id="pcopy" class="card" hidden>
@@ -194,6 +202,7 @@
   <div id="vexports"></div>
 </div>
 
+<input id="shotfile" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple hidden>
 <input id="vfile" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.3gp,.avi" multiple hidden>
 <script src="app.js"></script>
 <script src="upload.js"></script>

@@ -13,6 +13,7 @@ import { createLibrary, defaultBase } from '../src/library.mjs'
 import { createProjects } from '../src/projects.mjs'
 import { createQueue } from '../src/queue.mjs'
 import { createUploads } from '../src/uploads.mjs'
+import { createShots } from '../src/shots.mjs'
 import { DEFAULT_HOSTS, createVibe } from '../src/vibe.mjs'
 
 const paths = dataPaths()
@@ -30,7 +31,8 @@ for (const pr of projects.list()) library.ensure(pr.folder) // every project has
 uploads.cleanup()
 const queue = createQueue({ vibe, uploads, statePath: join(uploadDir, 'queue.json'), log })
 const exports = createExports({ dir: join(projectDir, 'exports') })
-const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, uploads, exports, projects, library, queue, uploadsDir: uploadDir, log })
+const shots = createShots({ dir: join(uploadDir, 'shots') })
+const server = createApp({ config, auth: createAuth({ file: paths.phones }), vibe, shots, uploads, exports, projects, library, queue, uploadsDir: uploadDir, log })
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') process.exit(0)
   log(`server error: ${err.message}\n`)

@@ -93,15 +93,40 @@ def reframe_filter(w: int, h: int, mode: str) -> str:
             f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1")
 
 
-def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: int, mode: str, out: Path) -> list[str]:
+SIDE_SHARE = 0.30  # how much of a landscape frame the screenshots take at the side
+PANEL_COLOUR = "0x0e1116"
+
+
+def side_width(w: int) -> int:
+    return int(w * SIDE_SHARE) // 2 * 2
+
+
+def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: int, mode: str, out: Path, shots: list[dict] | None = None) -> list[str]:
+    """One part's picture. With `shots` the video uses the left 70% of the frame and the phone screenshots take turns at the right."""
+    shots = shots or []
+    side = side_width(w) if shots else 0
+    mw = w - side
     ins: list[str] = []
     chains = []
     for i, r in enumerate(ranges):
         ins += ["-ss", f"{r['start']:.3f}", "-t", f"{r['end'] - r['start']:.3f}", "-i", r["file"]]
-        chains.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={FPS},{reframe_filter(w, h, mode)},format=yuv420p[v{i}]")
+        chains.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={FPS},{reframe_filter(mw, h, mode)},format=yuv420p[v{i}]")
     joined = "".join(f"[v{i}]" for i in range(len(ranges)))
     graph = ";".join(chains) + f";{joined}concat=n={len(ranges)}:v=1:a=0[c];[c]setpts=PTS/{factor:.6f},tpad=stop_mode=clone:stop_duration={target + 5:.3f},trim=duration={target:.3f},setpts=PTS-STARTPTS,fps={FPS}[v]"
-    return ff(*ins, "-filter_complex", graph, "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", str(out))
+    final = "[v]"
+    if shots:
+        n = len(ranges)
+        pw, ph = side - 56, h - 112
+        slot = target / len(shots)
+        graph += f";[v]pad={w}:{h}:0:0:color={PANEL_COLOUR}[b0]"
+        for j, s in enumerate(shots):
+            ins += ["-loop", "1", "-framerate", str(FPS), "-t", f"{target + 1:.3f}", "-i", s["file"]]
+            graph += f";[{n + j}:v]scale={pw}:{ph}:force_original_aspect_ratio=decrease,pad=iw+8:ih+8:4:4:color=0x3a4350,format=yuv420p[s{j}]"
+            a, b = j * slot, (j + 1) * slot if j + 1 < len(shots) else target + 1
+            graph += f";[b{j}][s{j}]overlay=x={mw}+({side}-w)/2:y=(H-h)/2:enable='between(t,{a:.3f},{b:.3f})':shortest=0[b{j + 1}]"
+        graph += f";[b{len(shots)}]trim=duration={target:.3f},setpts=PTS-STARTPTS[vf]"
+        final = "[vf]"
+    return ff(*ins, "-filter_complex", graph, "-map", final, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", str(out))
 
 
 def part_audio_cmd(ranges: list[dict], has_audio: list[bool], factor: float, target: float, out: Path) -> list[str]:
@@ -169,6 +194,13 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
             if r["end"] - r["start"] < 0.3:
                 raise RenderError(f"Part {n}: the range in {r.get('name', 'the video')} is too short.")
 
+    for n, part in enumerate(parts, 1):
+        for s in part.get("shots", []):
+            if not Path(s["file"]).is_file():
+                raise RenderError(f"Part {n}: the screenshot {s.get('name', '')} is no longer on the laptop.")
+        if part.get("shots") and (w, h) != SHAPES["horizontal"]:
+            raise RenderError(f"Part {n}: screenshots go on the side of a landscape (16:9) video.")
+
     work = Path(tempfile.mkdtemp(prefix="vibe-render-"))
     try:
         if not own:
@@ -204,7 +236,7 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
             src = sum(r["end"] - r["start"] for r in part["ranges"])
             f = speed_factor(src, targets[i])
             vid = work / f"part{i}.mp4"
-            run(part_video_cmd(part["ranges"], f, targets[i], w, h, mode, vid), f"Cutting part {i + 1}")
+            run(part_video_cmd(part["ranges"], f, targets[i], w, h, mode, vid, part.get("shots")), f"Cutting part {i + 1}")
             video_parts.append(vid)
             if quiet or own:
                 aud = work / f"part{i}.wav"

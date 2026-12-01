@@ -100,7 +100,7 @@ function readBody(req, limit = MAX_BODY) {
   })
 }
 
-export function createApp({ config, auth, vibe, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
+export function createApp({ config, auth, vibe, shots = null, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
   const files = pageFiles()
   /** The saved report of an uploaded video: the id remembered when it was analysed, or (for older ones) the id its file would have. */
   function reportIdFor(u) {
@@ -159,6 +159,22 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
         const f = files[url.pathname]
         return f ? send(res, 200, f.body, f.type) : send(res, 404, { error: 'Not found.' })
       }
+      if (req.method === 'POST' && url.pathname === '/upload/shot') {
+        if (!shots) return send(res, 404, { error: 'Not available.' })
+        const who = auth.verify(ip, /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])
+        if (!who.ok) return send(res, who.status, { error: who.error })
+        const pr = projects?.get(String(url.searchParams.get('project') ?? ''))
+        if (!pr) return send(res, 400, { error: 'Open a project first.' })
+        let buf
+        try {
+          buf = await readPiece(req)
+        } catch (e) {
+          return send(res, 400, { error: e.message })
+        }
+        const r = shots.add(buf, url.searchParams.get('name'), pr.id)
+        log(r.error ? `screenshot refused: ${r.error}\n` : `screenshot added ${r.id}\n`)
+        return send(res, r.error ? 400 : 200, r)
+      }
       if (req.method === 'POST' && url.pathname === '/upload/piece') {
         if (!uploads) return send(res, 404, { error: 'Not available.' })
         const who = auth.verify(ip, /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])
@@ -215,6 +231,14 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
           log(r.error ? `voice test refused: ${r.error}\n` : `voice test started ${r.id}\n`)
           return send(res, r.error ? 400 : 200, r)
         }
+        case '/api/shots/list': {
+          if (!shots || !projects?.get(String(body.project ?? ''))) return send(res, 200, { shots: [] })
+          return send(res, 200, { shots: shots.list(String(body.project)) })
+        }
+        case '/api/shots/delete': {
+          if (!shots) return send(res, 404, { error: 'Not available.' })
+          return send(res, 200, { ok: shots.remove(String(body.id ?? '')) })
+        }
         case '/api/plan/render': {
           if (!uploads || !projects) return send(res, 404, { error: 'Not available.' })
           if (!uploadsDir) return send(res, 404, { error: 'Not available.' })
@@ -230,7 +254,7 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
             captions: ['off', 'on', 'spicy'].includes(body.captions) ? body.captions : undefined,
             title: typeof body.title === 'string' ? body.title : undefined,
             shape: ['vertical', 'horizontal', 'square'].includes(body.shape) ? body.shape : pr.format,
-          })
+          }, shots && shots.list ? shots.list(pr.id).map((s) => ({ ...s, path: shots.pathOf(s.id) })).filter((s) => s.path) : [])
           if (!plan) return send(res, 400, { error: errors[0], errors })
           if (plan.voice === OWN_VOICE) {
             // the captions are the words of each video's saved report; a video without one has to be analysed first

@@ -105,6 +105,7 @@ async function loadClips() {
   try {
     clips = (await api('/api/upload/list', { project: cur.id })).files
     paintClips()
+    loadShots()
   } catch (err) {
     vSay(err.message, true)
   }
@@ -115,6 +116,7 @@ function paintClips() {
   box.replaceChildren()
   $('pcopy').hidden = !clips.some((c) => c.status === 'done')
   $('pplan').hidden = $('pcopy').hidden || Boolean(cur?.unsorted)
+  $('pshots').hidden = $('pplan').hidden
   if (!clips.length) {
     const p = document.createElement('p')
     p.className = 'hint'
@@ -483,6 +485,66 @@ async function loadVoices() {
   }
 }
 $('plantext').addEventListener('focus', loadVoices)
+
+// ---- screenshots for the side of a landscape video ---------------------------------------------------------------------
+async function loadShots() {
+  if (!cur) return
+  let list = []
+  try {
+    list = (await api('/api/shots/list', { project: cur.id })).shots
+  } catch {
+    // the list stays empty
+  }
+  const box = $('shotlist')
+  box.replaceChildren()
+  for (const s of list) {
+    const row = document.createElement('div')
+    row.className = 'rep-row planline'
+    const info = document.createElement('div')
+    info.className = 'file-info'
+    info.textContent = `Shot ${s.number} · ${s.name}`
+    const copy = document.createElement('button')
+    copy.type = 'button'
+    copy.className = 'small'
+    copy.textContent = 'Copy'
+    copy.addEventListener('click', async () => {
+      copy.textContent = (await copyText(`Shot ${s.number}`)) ? 'Copied' : 'Hold to copy'
+      setTimeout(() => (copy.textContent = 'Copy'), 1500)
+    })
+    const del = document.createElement('button')
+    del.type = 'button'
+    del.className = 'small danger'
+    del.textContent = '\u2715'
+    del.setAttribute('aria-label', `Delete shot ${s.number}`)
+    del.addEventListener('click', async () => {
+      if (!confirm(`Delete Shot ${s.number}? Later shots get new numbers.`)) return
+      await api('/api/shots/delete', { id: s.id }).catch(() => {})
+      loadShots()
+    })
+    row.append(info, copy, del)
+    box.append(row)
+  }
+}
+$('shotadd').addEventListener('click', () => $('shotfile').click())
+$('shotfile').addEventListener('change', async () => {
+  const files = [...$('shotfile').files]
+  $('shotfile').value = ''
+  for (const f of files) {
+    $('shotinfo').className = 'hint small-hint'
+    $('shotinfo').textContent = `Adding ${f.name}...`
+    try {
+      const res = await fetch(`/upload/shot?project=${encodeURIComponent(cur.id)}&name=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/octet-stream' }, body: f })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`)
+    } catch (err) {
+      $('shotinfo').className = 'hint small-hint bad'
+      $('shotinfo').textContent = err.message === 'Failed to fetch' ? 'The laptop did not answer. Check that it is on and try again.' : `${f.name}: ${err.message}`
+      return
+    }
+  }
+  $('shotinfo').textContent = files.length > 1 ? `${files.length} screenshots added.` : 'Screenshot added.'
+  loadShots()
+})
 
 // ---- the lines of the plan: copy or delete one, or the whole plan ------------------------------------------------------
 const OPTION_LINE = /^(?:[-*]\s*)?(voice|speed|sound|original sound|reframe|shape|captions|badges|step numbers|title)\s*[:=]/i
