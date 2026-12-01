@@ -92,7 +92,7 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
     const m = read(id)
     return m ? { id: m.id, name: m.name, size: m.size, received: m.received, status: m.status } : null
   }
-  const list = (project) => all().filter((m) => project === undefined || (m.project ?? '') === project).sort((a, b) => b.created - a.created).map((m) => ({ id: m.id, name: m.name, size: m.size, received: m.received, status: m.status, at: m.created, project: m.project ?? '', source: m.source ?? 'phone', origin: m.origin ?? '' }))
+  const list = (project) => all().filter((m) => project === undefined || (m.project ?? '') === project).sort((a, b) => b.created - a.created).map((m) => ({ id: m.id, name: m.name, size: m.size, received: m.received, status: m.status, at: m.created, project: m.project ?? '', source: m.source ?? 'phone', origin: m.origin ?? '', report: m.report ?? '' }))
   const pathOf = (id) => {
     const m = read(id)
     return m && m.status === 'done' && existsSync(finalFile(m)) ? finalFile(m) : null
@@ -123,6 +123,15 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
   }
 
   const removeMany = (ids) => ids.filter((id) => remove(id)).length
+
+  /** Remembers which report belongs to a video (so the project text can find it). */
+  function setReport(id, reportId) {
+    const m = read(id)
+    if (!m || !/^[0-9a-f]{8}$/.test(String(reportId))) return false
+    m.report = reportId
+    write(m)
+    return true
+  }
 
   /** Adds a video that is already on the laptop. It is linked (no extra disk space) or, if that is not possible, copied.
    *  The original is never touched: deleting the project's video later removes only this link/copy. */
@@ -157,5 +166,5 @@ export function createUploads({ dir, maxBytes = 4 * 1024 ** 3, chunk = CHUNK, no
     for (const m of all()) if (m.status === 'partial' && now() - m.created > STALE_MS) remove(m.id)
   }
 
-  return { start, put, status, list, pathOf, titleOf, remove, removeMany, assign, addFromLaptop, cleanup, bytesOnDisk: (id) => (existsSync(partFile(id)) ? statSync(partFile(id)).size : 0) }
+  return { start, put, status, list, pathOf, titleOf, remove, removeMany, setReport, assign, addFromLaptop, cleanup, bytesOnDisk: (id) => (existsSync(partFile(id)) ? statSync(partFile(id)).size : 0) }
 }

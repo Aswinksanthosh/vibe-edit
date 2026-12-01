@@ -88,3 +88,5 @@ h3 { font-size:.95rem; color:var(--dim); margin:18px 0 6px; font-weight:600; }
 .steps progress { display:block; margin:6px 0 0 1.4em; width:calc(100% - 1.4em); }
 #qpanel { margin-top:10px; }
 #qpanel .selcount { align-items:flex-start; }
+#pcopy { margin-top:10px; }
+#pcopy input { margin-bottom:8px; }

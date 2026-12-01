@@ -5,6 +5,7 @@
  * transcript failed counts as a failure too. The list is saved to a file, so a restart of this program carries on.
  */
 
+import { reportIdFromText } from './brief.mjs'
 import { readJson, writeAtomic } from './fsutil.mjs'
 
 export const MAX_ATTEMPTS = 3
@@ -85,6 +86,8 @@ export function createQueue({ vibe, uploads, statePath, retryDelayMs = 5000, bus
           const m = TRANSCRIPT_FAILED.exec(j.report)
           if (!m) {
             item.status = 'done'
+            const rid = reportIdFromText(j.report)
+            if (rid) uploads.setReport?.(item.id, rid) // remember which report belongs to this video
             save()
             log(`queue: ${item.id} done (attempt ${item.attempts})\n`)
             continue

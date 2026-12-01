@@ -23,6 +23,7 @@ import { createReadStream } from 'node:fs'
 import { isAllowedAddress } from './net.mjs'
 import { rangeOf } from './exports.mjs'
 import { FORMATS } from './projects.mjs'
+import { buildBrief, cleanReport, reportKey } from './brief.mjs'
 
 const ID12 = /^[0-9a-f]{12}$/
 const ids12 = (v, max) => Array.isArray(v) && v.length > 0 && v.length <= max && v.every((x) => typeof x === 'string' && ID12.test(x))
@@ -97,6 +98,19 @@ function readBody(req) {
 
 export function createApp({ config, auth, vibe, uploads = null, exports = null, projects = null, library = null, queue = null, log = () => {} }) {
   const files = pageFiles()
+  /** The saved report of an uploaded video: the id remembered when it was analysed, or (for older ones) the id its file would have. */
+  function reportIdFor(u) {
+    if (u.report && vibe.hasReport(u.report)) return u.report
+    const path = uploads.pathOf(u.id)
+    if (!path) return ''
+    try {
+      const k = reportKey(path)
+      return vibe.hasReport(k) ? k : ''
+    } catch {
+      return ''
+    }
+  }
+
   return createServer(async (req, res) => {
     try {
       if (!isAllowedAddress(req.socket.remoteAddress, config.allow)) return send(res, 403, { error: 'Not allowed from this network.' })
@@ -174,7 +188,7 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
         }
         case '/api/job': {
           const j = vibe.job(body.id)
-          return j ? send(res, 200, j) : send(res, 404, { error: 'Unknown job.' })
+          return j ? send(res, 200, { ...j, report: cleanReport(j.report) }) : send(res, 404, { error: 'Unknown job.' })
         }
         case '/api/queue/start': {
           if (!queue || !uploads || !ids12(body.ids, 50)) return send(res, 400, { error: 'Pick some videos first.' })
@@ -218,7 +232,26 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
           if (!uploads) return send(res, 404, { error: 'Not available.' })
           const want = body.project === undefined ? undefined : String(body.project)
           if (want && !projects?.get(want)) return send(res, 400, { error: 'Unknown project.' })
-          return send(res, 200, { files: uploads.list(want) })
+          return send(res, 200, { files: uploads.list(want).map((u) => ({ ...u, analyzed: u.status === 'done' && Boolean(reportIdFor(u)) })) })
+        }
+        case '/api/upload/report': {
+          const u = uploads?.list().find((x) => x.id === String(body.id ?? ''))
+          const rid = u ? reportIdFor(u) : ''
+          return rid ? send(res, 200, { name: u.name, report: cleanReport(vibe.report(rid)) }) : send(res, 404, { error: 'This video has not been analysed yet.' })
+        }
+        case '/api/projects/brief': {
+          if (!uploads || !projects) return send(res, 404, { error: 'Not available.' })
+          const id = String(body.project ?? '')
+          const pr = id ? projects.get(id) : { name: 'Unsorted videos', format: '' }
+          if (!pr) return send(res, 400, { error: 'Unknown project.' })
+          const videos = uploads.list(id).filter((u) => u.status === 'done').map((u) => {
+            const rid = reportIdFor(u)
+            return { name: u.name, text: rid ? vibe.report(rid) : null }
+          })
+          if (!videos.length) return send(res, 400, { error: 'There are no videos in this project yet.' })
+          const b = buildBrief({ projectName: pr.name, formatText: FORMATS[pr.format] ?? '', videos, goal: body.goal })
+          log(`brief copied for ${id || 'unsorted'}: ${b.included} of ${videos.length} analysed\n`)
+          return send(res, 200, b)
         }
         case '/api/upload/assign': {
           if (!uploads || !ids12(body.ids, 200)) return send(res, 400, { error: 'Pick some videos first.' })
@@ -318,7 +351,7 @@ export function createApp({ config, auth, vibe, uploads = null, exports = null, 
         }
         case '/api/report': {
           const text = vibe.report(body.id)
-          return text === null ? send(res, 404, { error: 'No such report.' }) : send(res, 200, { report: text })
+          return text === null ? send(res, 404, { error: 'No such report.' }) : send(res, 200, { report: cleanReport(text) })
         }
         default:
           return send(res, 404, { error: 'Not found.' })

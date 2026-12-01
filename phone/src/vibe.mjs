@@ -143,6 +143,7 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
       .slice(0, 30)
   }
 
+  const hasReport = (id) => REPORT_ID.test(String(id)) && existsSync(join(out(), String(id), 'report.md'))
   const report = (id) => (REPORT_ID.test(String(id)) && existsSync(join(out(), String(id), 'report.md')) ? readFileSync(join(out(), String(id), 'report.md'), 'utf8') : null)
 
   /** Deletes one saved report (its whole folder: video, transcript, numbers). */
@@ -159,5 +160,5 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
     return { removed: n }
   }
 
-  return { start, startFile, startGraphicsTest, stop, remove, clear, job, reports, report, available, running: () => (running ? jobs.get(running) : null) }
+  return { start, startFile, startGraphicsTest, stop, remove, clear, job, reports, report, hasReport, available, running: () => (running ? jobs.get(running) : null) }
 }

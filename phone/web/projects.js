@@ -87,6 +87,11 @@ async function openProject(p) {
   closeAdd()
   $('ptitle').textContent = p.unsorted ? p.name : `${p.name} · ${FORMAT_TEXT[p.format] ?? ''}`
   $('padd').hidden = Boolean(p.unsorted)
+  try {
+    $('pgoal').value = localStorage.getItem(`vibe-goal-${p.id}`) || ''
+  } catch {
+    $('pgoal').value = ''
+  }
   $('pfoot').hidden = Boolean(p.unsorted)
   showView('project')
   await loadClips()
@@ -104,6 +109,7 @@ async function loadClips() {
 function paintClips() {
   const box = $('pclips')
   box.replaceChildren()
+  $('pcopy').hidden = !clips.some((c) => c.status === 'done')
   if (!clips.length) {
     const p = document.createElement('p')
     p.className = 'hint'
@@ -125,11 +131,20 @@ function paintClips() {
     const name = document.createElement('span')
     name.textContent = c.name
     const small = document.createElement('small')
-    small.textContent = c.status === 'done' ? `${mb(c.size)} · ${c.source === 'laptop' ? 'from the laptop' : 'from the phone'} · ${when(c.at)}` : `Unfinished upload: ${Math.round((100 * c.received) / c.size)}%. Choose the same file again to continue.`
+    small.textContent = c.status === 'done' ? `${mb(c.size)} · ${c.source === 'laptop' ? 'from the laptop' : 'from the phone'} · ${when(c.at)} · ${c.analyzed ? 'analyzed ✓' : 'not analyzed'}` : `Unfinished upload: ${Math.round((100 * c.received) / c.size)}%. Choose the same file again to continue.`
     text.append(name, small)
     row.append(text)
-    row.addEventListener('click', () => {
-      if (!selecting) return
+    row.addEventListener('click', async () => {
+      if (!selecting) {
+        // Outside select mode a tap shows this video's report (with the Copy report button), if it has one.
+        if (c.status !== 'done') return
+        try {
+          showReport((await api('/api/upload/report', { id: c.id })).report)
+        } catch {
+          vSay(`${c.name} has not been analyzed yet. Tap Select, tick it and tap Analyze.`)
+        }
+        return
+      }
       if (selected.has(c.id)) selected.delete(c.id)
       else selected.add(c.id)
       paintClips()
@@ -411,6 +426,30 @@ $('vfile').addEventListener('change', () => {
   if (!files.length || !cur) return
   closeAdd()
   uploadFiles(files, cur.id, () => Promise.all([loadClips(), loadProjects()]))
+})
+
+// ---- copy everything in this project as one text for Claude --------------------------------------------------------
+$('pbrief').addEventListener('click', async () => {
+  const goal = $('pgoal').value.trim()
+  try {
+    localStorage.setItem(`vibe-goal-${cur.id}`, goal)
+  } catch {
+    // the goal is just remembered for next time
+  }
+  $('pbrief').disabled = true
+  try {
+    const r = await api('/api/projects/brief', { project: cur.id, goal })
+    const ok = await copyText(r.text)
+    $('pbriefinfo').textContent = r.included === 0 ? 'None of these videos are analyzed yet, so the text only lists their names. Select them and tap Analyze first.' : `${plural(r.included, 'analyzed video')}${r.missing ? `, ${r.missing} not analyzed yet` : ''}. About ${r.tokens.toLocaleString()} tokens.`
+    if (ok) vSay(`Copied everything (${plural(r.included + r.missing, 'video')}). Paste it into your Claude chat.`)
+    else {
+      showReport(r.text) // the page could not copy by itself: it is shown below with the Copy report button
+      vSay('Tap Copy report below to copy it.', true)
+    }
+  } catch (err) {
+    vSay(err.message, true)
+  }
+  $('pbrief').disabled = false
 })
 
 // ---- rename / delete the project, back ----------------------------------------------------------------------------
