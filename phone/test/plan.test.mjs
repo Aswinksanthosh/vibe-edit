@@ -111,6 +111,13 @@ describe('reading the plan', () => {
     assert.match(parsePlan(row, videos).errors[0], /no voice-over line/)
     assert.equal(parsePlan(row, videos, { voice: OWN_VOICE }).plan.voice, OWN_VOICE, 'the page can choose it too')
   })
+  test('spicy captions can be chosen on the page or in the plan', () => {
+    const row = '| Video 1 0:00-0:05 | hi |'
+    assert.equal(parsePlan(row, videos, { captions: 'spicy' }).plan.captionStyle, 'spicy')
+    assert.equal(parsePlan('captions: spicy\n' + row, videos).plan.captionStyle, 'spicy')
+    assert.equal(parsePlan(row, videos).plan.captionStyle, 'classic')
+    assert.equal(parsePlan('captions: off\n' + row, videos).plan.captions, false)
+  })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]
     assert.match(parsePlan('| clip 0:00-0:05 | hi |', vs).errors[0], /more than one video/)

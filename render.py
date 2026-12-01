@@ -242,7 +242,7 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         if burn:
             starts = [sum(targets[:i]) for i in range(len(targets))]
             timed = [{"label": parts[i].get("label", ""), "start": starts[i], "end": starts[i] + targets[i], "marks": all_marks[i]} for i in range(len(parts))]
-            (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges), encoding="utf-8")
+            (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges, style=str(plan.get("captionStyle", "classic"))), encoding="utf-8")
             fonts = work / "fonts"
             fonts.mkdir()
             for f in FONT_DIR.glob("*.ttf"):

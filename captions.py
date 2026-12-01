@@ -11,6 +11,12 @@ import re
 YELLOW = "&H0000D7FF&"  # ASS colours are &HBBGGRR&
 WHITE = "&H00FFFFFF&"
 ORANGE = "&H003D8AFF"
+GREEN = "&H0050E050&"
+PINK = "&H00C060FF&"
+RED = "&H003030FF&"
+SPICY_COLOURS = [YELLOW, GREEN, PINK, ORANGE + "&"]
+# words that get the loud red colour and a bigger pop in the spicy style (plus any number)
+PUNCH = {"never", "free", "stop", "secret", "hours", "hour", "best", "worst", "only", "no", "not", "zero", "everything", "nothing", "fast", "easy", "lazy", "crazy", "insane", "now", "save", "delete", "wow", "love", "hate", "mistake", "money", "viral"}
 MAX_CHUNK_CHARS = 16
 MAX_CHUNK_WORDS = 3
 FONT = "Anton"
@@ -46,13 +52,13 @@ def words_with_times(marks: list[dict], offset: float) -> list[dict]:
     return out
 
 
-def chunks(words: list[dict]) -> list[list[dict]]:
+def chunks(words: list[dict], max_words: int = MAX_CHUNK_WORDS, max_chars: int = MAX_CHUNK_CHARS) -> list[list[dict]]:
     """Two or three words at a time (short enough to read at a glance)."""
     out: list[list[dict]] = []
     cur: list[dict] = []
     for w in words:
         trial = " ".join(x["text"] for x in cur + [w])
-        if cur and (len(cur) >= MAX_CHUNK_WORDS or len(trial) > MAX_CHUNK_CHARS):
+        if cur and (len(cur) >= max_words or len(trial) > max_chars):
             out.append(cur)
             cur = []
         cur.append(w)
@@ -73,13 +79,21 @@ def step_numbers(labels: list[str]) -> tuple[list[int | None], int]:
     return steps, max([s for s in steps if s] or [0])
 
 
-def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", captions: bool = True, badges: bool = True) -> str:
-    """parts: [{label, start, end, marks}] with times in the final video (seconds)."""
+def is_punch(word: str) -> bool:
+    t = clean_word(word).lower()
+    return t in PUNCH or bool(re.search(r"\d", t))
+
+
+def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", captions: bool = True, badges: bool = True, style: str = "classic") -> str:
+    """parts: [{label, start, end, marks}] with times in the final video (seconds). style: "classic" or "spicy" (bigger, one or two words at a
+    time, each word pops in a new colour, and words like never/free/hours/numbers are shown in loud red)."""
     w, h = size
     vertical = h > w
-    cap_size = int(min(w, h) * 0.105)  # sized by the short side, so a wide frame does not get giant letters
+    spicy = style == "spicy"
+    cap_size = int(min(w, h) * (0.135 if spicy else 0.105))  # sized by the short side, so a wide frame does not get giant letters
     cap_margin = int(h * (0.30 if vertical else 0.14))
     top_margin = int(h * (0.10 if vertical else 0.06))
+    badge_margin = top_margin + (int(cap_size * 1.35) if title else 0)  # below the title, not behind it
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {w}
@@ -89,8 +103,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,{FONT},{cap_size},{WHITE},{WHITE},&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,{max(6, cap_size // 14)},2,2,40,40,{cap_margin},1
-Style: Badge,{FONT},{int(cap_size * 0.55)},&H00101010,&H00101010,{ORANGE},&H00000000,0,0,0,0,100,100,2,0,3,14,0,8,40,40,{top_margin},1
+Style: Cap,{FONT},{cap_size},{WHITE},{WHITE},&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,{max(8, cap_size // 9) if spicy else max(6, cap_size // 14)},{5 if spicy else 2},2,40,40,{cap_margin},1
+Style: Badge,{FONT},{int(cap_size * 0.55)},&H00101010,&H00101010,{ORANGE},&H00000000,0,0,0,0,100,100,2,0,3,14,0,8,40,40,{badge_margin},1
 Style: Title,{FONT},{int(cap_size * 1.05)},{YELLOW},{YELLOW},&H00000000,&H80000000,0,0,0,0,100,100,2,0,1,{max(8, cap_size // 10)},3,8,40,40,{top_margin},1
 
 [Events]
@@ -106,7 +120,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             lines.append(f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,0,,{{\\fad(100,100)}}STEP {steps[i]}/{total}" if total > 1 else f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,0,,STEP {steps[i]}")
         if not captions:
             continue
-        for chunk in chunks(words_with_times(p.get("marks", []), p["start"])):
+        for chunk in chunks(words_with_times(p.get("marks", []), p["start"]), 2 if spicy else MAX_CHUNK_WORDS, 12 if spicy else MAX_CHUNK_CHARS):
             all_chunks.append(chunk)
     # one caption at a time: the last word of a chunk stays up until the next chunk starts (but never longer than a moment)
     for ci, chunk in enumerate(all_chunks):
@@ -118,7 +132,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 end = max(cur["end"], cur["start"] + 0.2) + 0.25
                 if next_start is not None:
                     end = min(end, next_start)
-            shown = " ".join((f"{{\\c{YELLOW}}}{safe(x['text']).upper()}{{\\c{WHITE}}}" if k == j else safe(x["text"]).upper()) for k, x in enumerate(chunk))
-            pop = "{\\fscx108\\fscy108\\t(0,90,\\fscx100\\fscy100)}" if j == 0 else ""
+            if spicy:
+                colour = RED if is_punch(cur["text"]) else SPICY_COLOURS[(ci + j) % len(SPICY_COLOURS)]
+                big = 125 if is_punch(cur["text"]) else 112
+                shown = " ".join((f"{{\\c{colour}\\fscx{big}\\fscy{big}\\t(0,110,\\fscx100\\fscy100)}}{safe(x['text']).upper()}{{\\c{WHITE}\\fscx100\\fscy100}}" if k == j else safe(x["text"]).upper()) for k, x in enumerate(chunk))
+                pop = f"{{\\fscx75\\fscy75\\t(0,100,\\fscx100\\fscy100)}}" if j == 0 else ""
+            else:
+                shown = " ".join((f"{{\\c{YELLOW}}}{safe(x['text']).upper()}{{\\c{WHITE}}}" if k == j else safe(x["text"]).upper()) for k, x in enumerate(chunk))
+                pop = "{\\fscx108\\fscy108\\t(0,90,\\fscx100\\fscy100)}" if j == 0 else ""
             lines.append(f"Dialogue: 0,{ass_time(cur['start'])},{ass_time(end)},Cap,,0,0,0,,{pop}{shown}")
     return head + "\n".join(lines) + "\n"

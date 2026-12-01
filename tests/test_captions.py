@@ -116,3 +116,23 @@ class Ass(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpicyAndBadge(unittest.TestCase):
+    def test_the_step_badge_sits_below_the_title(self):
+        p = [{"label": "1. A", "start": 0, "end": 4, "marks": [{"text": "Hi there friend", "start": 0, "end": 3}]}]
+        margin = lambda a: int(re.search(r"Style: Badge.*?,(\d+),1\n", a).group(1))
+        self.assertGreater(margin(c.build_ass(p, (1080, 1920), title="T")), margin(c.build_ass(p, (1080, 1920))))
+
+    def test_spicy_captions_are_bigger_two_words_at_most_and_punch_words_are_red(self):
+        p = [{"label": "", "start": 0, "end": 4, "marks": [{"text": "I never touch my keyboard for 3 hours", "start": 0, "end": 3}]}]
+        classic = c.build_ass(p, (1080, 1920))
+        spicy = c.build_ass(p, (1080, 1920), style="spicy")
+        size = lambda a: int(re.search(r"Style: Cap,Anton,(\d+),", a).group(1))
+        self.assertGreater(size(spicy), size(classic))
+        self.assertIn(c.RED, spicy)
+        self.assertNotIn(c.RED, classic)
+        for line in spicy.splitlines():
+            if line.startswith("Dialogue: 0"):
+                self.assertLessEqual(len(re.sub(r"\{[^}]*\}", "", line.split(",,0,0,0,,", 1)[1]).split()), 2)
+        self.assertEqual(c.safe("{\\fs999}x"), "(/fs999)x")

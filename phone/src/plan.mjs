@@ -6,7 +6,7 @@
  *   | One  | Video 3 0:04-0:20 + 1:20-1:42    | I turn my laptop on from my phone.   |
  *
  * A video is "Video 4" / "V4" (its number in the project text, which is the natural name order) or its file name.
- * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | off   title: ZERO KEYBOARD   shape: vertical | horizontal | square
+ * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | spicy | off   title: ZERO KEYBOARD   shape: vertical | horizontal | square
  * Nothing here touches a file: the caller gives the list of the project's videos, and only those can be named.
  */
 
@@ -73,7 +73,8 @@ export function parsePlan(text, videos, options = {}) {
         else errors.push(`Line ${line}: shape must be vertical, horizontal or square.`)
       } else if (k === 'title') opt.title = titleText(clean(o[2]))
       else if (k === 'captions' || k === 'badges') {
-        if (/^(on|yes|show|true)$/.test(v)) opt.captions = 'on'
+        if (/^(spicy|extra spicy|hot)$/.test(v) && k === 'captions') opt.captions = 'spicy'
+        else if (/^(on|yes|show|true)$/.test(v)) opt.captions = 'on'
         else if (/^(off|no|hide|false)$/.test(v)) opt.captions = 'off'
         else errors.push(`Line ${line}: ${k} must be "on" or "off".`)
       } else if (k === 'voice') {
@@ -138,7 +139,7 @@ export function parsePlan(text, videos, options = {}) {
   if (ranges > MAX_RANGES) errors.push(`That is ${ranges} time ranges; the most is ${MAX_RANGES}.`)
   if (errors.length) return { plan: null, errors: errors.slice(0, 12) }
   const on = opt.captions !== 'off'
-  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, badges: on, title: titleText(opt.title), parts }, errors: [] }
+  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, captionStyle: opt.captions === 'spicy' ? 'spicy' : 'classic', badges: on, title: titleText(opt.title), parts }, errors: [] }
 }
 
 /** The on-screen title: letters, digits, spaces and a little punctuation, at most 40 characters. */
