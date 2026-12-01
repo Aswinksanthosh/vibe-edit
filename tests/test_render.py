@@ -77,6 +77,80 @@ class Maths(unittest.TestCase):
                 voice.synth_text("hi", "../../etc/passwd", 1.0, lambda *a: None)
 
 
+class FirstUse(unittest.TestCase):
+    """The voice packages are installed on first use: that must happen BEFORE anything imports them."""
+
+    def setUp(self):
+        self.saved = {k: sys.modules.get(k) for k in ("soundfile", "kokoro_onnx")}
+        self.orig = (voice.ensure_packages, voice.synth_text)
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+        voice.ensure_packages, voice.synth_text = self.orig
+
+    def test_voice_test_installs_missing_packages_before_importing_them(self):
+        import vibe
+
+        calls = []
+        sys.modules["soundfile"] = None  # "not installed": importing it raises ImportError
+
+        class Fake:
+            @staticmethod
+            def write(path, data, sr):
+                Path(path).write_bytes(b"RIFF")
+
+        def fake_install(progress):
+            calls.append("install")
+            sys.modules["soundfile"] = Fake  # the install worked
+
+        voice.ensure_packages = fake_install
+        voice.synth_text = lambda text, v, speed, progress: (__import__("array").array("f", [0.0] * 24000), 24000)
+        os.environ["VIBE_FAKE_EXPORTS"] = ""  # (the real command writes into exports/, which is git-ignored)
+        import contextlib
+        import io
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = vibe.main(["voice-test", "--voices", "am_michael"])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertEqual(calls, ["install"])
+        self.assertIn("Voice test: it works", out.getvalue())
+        (Path(vibe.ROOT) / "exports" / "voice-test-am_michael.wav").unlink(missing_ok=True)
+
+    def test_a_failed_install_is_explained_not_a_traceback(self):
+        import vibe
+        import contextlib
+        import io
+
+        def broken(progress):
+            raise voice.VoiceError("Could not install the voice packages (kokoro-onnx, soundfile). Run vibe-edit's Install.cmd")
+
+        voice.ensure_packages = broken
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = vibe.main(["voice-test", "--voices", "am_michael"])
+        self.assertEqual(rc, 1)
+        self.assertIn("Install.cmd", err.getvalue())
+
+    def test_render_also_installs_first_and_never_shows_a_traceback_for_a_missing_package(self):
+        import vibe
+        import contextlib
+        import io
+
+        plan = Path(tempfile.mkdtemp()) / "p.json"
+        plan.write_text(json.dumps({"parts": []}))
+        voice.ensure_packages = lambda progress: (_ for _ in ()).throw(ImportError("No module named 'soundfile'"))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = vibe.main(["render", "--plan", str(plan), "--name", "x"])
+        self.assertEqual(rc, 1)
+        self.assertIn("No module named 'soundfile'", err.getvalue())
+
+
 @unittest.skipUnless(HAVE_FFMPEG and HAVE_AUDIO, "needs ffmpeg, numpy and soundfile")
 class Rendering(unittest.TestCase):
     @classmethod

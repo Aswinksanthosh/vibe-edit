@@ -452,6 +452,7 @@ def cmd_voice_test(a: argparse.Namespace) -> int:
     out_dir.mkdir(exist_ok=True)
     lines = []
     try:
+        vm.ensure_packages(progress)  # installs soundfile and kokoro-onnx the first time (before anything imports them)
         import soundfile as sf  # type: ignore
 
         for i, v in enumerate(wanted):
@@ -473,8 +474,9 @@ def cmd_render(a: argparse.Namespace) -> int:
 
     try:
         plan = json.loads(Path(a.plan).read_text(encoding="utf-8"))
+        vm.ensure_packages(progress)  # installs the voice packages the first time (before anything imports them)
         res = rd.render(plan, ROOT / "exports", a.name, progress)
-    except (rd.RenderError, vm.VoiceError, OSError, ValueError, KeyError) as e:
+    except (rd.RenderError, vm.VoiceError, OSError, ValueError, KeyError, ImportError) as e:
         log(f"error: {e}")
         return 1
     w, h = res["size"]
