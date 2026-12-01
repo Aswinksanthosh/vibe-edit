@@ -104,7 +104,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,{FONT},{cap_size},{WHITE},{WHITE},&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,{max(8, cap_size // 9) if spicy else max(6, cap_size // 14)},{5 if spicy else 2},2,40,40,{cap_margin},1
-Style: Badge,{FONT},{int(cap_size * 0.55)},&H00101010,&H00101010,{ORANGE},&H00000000,0,0,0,0,100,100,2,0,3,14,0,8,40,40,{badge_margin},1
+Style: Badge,{FONT},{int(cap_size * 0.55)},&H00101010,&H00101010,{ORANGE},&H00000000,0,0,0,0,100,100,2,0,3,14,0,8,40,40,{top_margin},1
 Style: Title,{FONT},{int(cap_size * 1.05)},{YELLOW},{YELLOW},&H00000000,&H80000000,0,0,0,0,100,100,2,0,1,{max(8, cap_size // 10)},3,8,40,40,{top_margin},1
 
 [Events]
@@ -117,7 +117,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if title and i == 0:
             lines.append(f"Dialogue: 2,{ass_time(p['start'])},{ass_time(p['end'])},Title,,0,0,0,,{{\\fad(120,250)\\fscx125\\fscy125\\t(0,160,\\fscx100\\fscy100)}}{safe(title).upper()}")
         if badges and steps[i]:
-            lines.append(f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,0,,{{\\fad(100,100)}}STEP {steps[i]}/{total}" if total > 1 else f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,0,,STEP {steps[i]}")
+            mv = badge_margin if (title and i == 0) else 0  # under the title while the title is up (0 = the style's own margin)
+            lines.append(f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,{mv},,{{\\fad(100,100)}}STEP {steps[i]}/{total}" if total > 1 else f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,{mv},,STEP {steps[i]}")
         if not captions:
             continue
         for chunk in chunks(words_with_times(p.get("marks", []), p["start"]), 2 if spicy else MAX_CHUNK_WORDS, 12 if spicy else MAX_CHUNK_CHARS):

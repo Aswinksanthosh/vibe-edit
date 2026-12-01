@@ -121,8 +121,9 @@ if __name__ == "__main__":
 class SpicyAndBadge(unittest.TestCase):
     def test_the_step_badge_sits_below_the_title(self):
         p = [{"label": "1. A", "start": 0, "end": 4, "marks": [{"text": "Hi there friend", "start": 0, "end": 3}]}]
-        margin = lambda a: int(re.search(r"Style: Badge.*?,(\d+),1\n", a).group(1))
-        self.assertGreater(margin(c.build_ass(p, (1080, 1920), title="T")), margin(c.build_ass(p, (1080, 1920))))
+        margin = lambda a: int(re.search(r"Dialogue: 1,[^,]*,[^,]*,Badge,,0,0,(\d+),", a).group(1))
+        self.assertGreater(margin(c.build_ass(p, (1080, 1920), title="T")), 0)
+        self.assertEqual(margin(c.build_ass(p, (1080, 1920))), 0)
 
     def test_spicy_captions_are_bigger_two_words_at_most_and_punch_words_are_red(self):
         p = [{"label": "", "start": 0, "end": 4, "marks": [{"text": "I never touch my keyboard for 3 hours", "start": 0, "end": 3}]}]
