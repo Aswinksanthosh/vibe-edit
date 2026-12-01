@@ -75,6 +75,15 @@ class Maths(unittest.TestCase):
         self.assertEqual(" ".join(pieces).split(), long.split())
         self.assertEqual(voice.split_sentences("a\u0000b\u0007c"), ["a b c"])
 
+    def test_silence_at_the_edges_of_a_sentence_is_trimmed(self):
+        import voice
+        sr = 24000
+        x = np.concatenate([np.zeros(sr), 0.3 * np.ones(sr // 2), np.zeros(sr)]).astype(np.float32)
+        y = voice.trim_silence(x, sr)
+        self.assertLess(len(y), sr * 0.7)
+        self.assertGreater(len(y), sr * 0.5)
+        self.assertEqual(len(voice.trim_silence(np.zeros(100, dtype=np.float32), sr)), 100)
+
     def test_only_listed_voices(self):
         self.assertIn(voice.DEFAULT_VOICE, voice.VOICES)
         self.assertTrue(all(v[:2] in ("am", "bm") for v in voice.VOICES))

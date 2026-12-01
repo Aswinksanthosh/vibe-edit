@@ -30,7 +30,7 @@ VOICES = {
 }
 DEFAULT_VOICE = "am_michael"
 SAMPLE_TEXT = "My rule is simple: I never touch the keyboard. I turn my laptop on from my phone, and everything starts by itself."
-GAP_SECONDS = 0.15  # between sentences inside one line
+GAP_SECONDS = 0.12  # between sentences inside one line
 
 Progress = Callable[[float, str], None]
 
@@ -133,6 +133,17 @@ def split_sentences(text: str) -> list[str]:
     return out
 
 
+def trim_silence(samples, sr: int, keep: float = 0.04, floor: float = 0.01):
+    """Cuts the quiet breath-like silence the model leaves at the start and end of a sentence (it makes the voice sound slow and gasping)."""
+    import numpy as np  # type: ignore
+
+    loud = np.flatnonzero(np.abs(samples) > floor)
+    if loud.size == 0:
+        return samples
+    pad = int(sr * keep)
+    return samples[max(0, loud[0] - pad): min(len(samples), loud[-1] + pad + 1)]
+
+
 def synth_timed(text: str, voice: str, speed: float, progress: Progress):
     """Speech for one line of script: (float32 samples, sample rate, marks). `marks` lists each sentence with its start and end
     in seconds inside the line, which is how the captions are timed to the voice."""
@@ -145,7 +156,7 @@ def synth_timed(text: str, voice: str, speed: float, progress: Progress):
     pieces, marks, sr, at = [], [], 24000, 0
     for sentence in split_sentences(text) or [text]:
         samples, sr = k.create(sentence, voice=voice, speed=float(speed), lang=lang)
-        samples = np.asarray(samples, dtype=np.float32)
+        samples = trim_silence(np.asarray(samples, dtype=np.float32), sr)
         marks.append({"text": sentence, "start": at / sr, "end": (at + len(samples)) / sr})
         gap = np.zeros(int(sr * GAP_SECONDS), dtype=np.float32)
         pieces += [samples, gap]
