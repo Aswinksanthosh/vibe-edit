@@ -94,6 +94,7 @@ async function openProject(p) {
     $('pgoal').value = ''
     $('plantext').value = ''
   }
+  renderPlanLines()
   $('pfoot').hidden = Boolean(p.unsorted)
   showView('project')
   await loadClips()
@@ -480,6 +481,88 @@ async function loadVoices() {
   }
 }
 $('plantext').addEventListener('focus', loadVoices)
+
+// ---- the lines of the plan: copy or delete one, or the whole plan ------------------------------------------------------
+const OPTION_LINE = /^(?:[-*]\s*)?(voice|speed|sound|original sound|reframe|shape|captions|badges|step numbers|title)\s*[:=]/i
+function planLineKind(t) {
+  if (!t.trim()) return ''
+  if (OPTION_LINE.test(t.trim()) && !t.includes('|')) return 'setting'
+  if (!t.includes('|') || /^\s*\|?[\s:|-]+\|?\s*$/.test(t)) return '' // prose, or the --- line under the table header
+  return /\d\s*(?:-|\u2013|to)\s*\d/.test(t) ? 'part' : ''
+}
+function renderPlanLines() {
+  const box = $('planlines')
+  box.replaceChildren()
+  const lines = $('plantext').value.split('\n')
+  let parts = 0
+  lines.forEach((text, i) => {
+    const kind = planLineKind(text)
+    if (!kind) return
+    if (kind === 'part') parts++
+    const row = document.createElement('div')
+    row.className = 'rep-row planline'
+    const info = document.createElement('div')
+    info.className = 'file-info'
+    info.textContent = text.replace(/^\||\|$/g, '').replace(/\s*\|\s*/g, ' · ').trim().slice(0, 140)
+    const copy = document.createElement('button')
+    copy.type = 'button'
+    copy.className = 'small'
+    copy.textContent = 'Copy'
+    copy.addEventListener('click', async () => {
+      copy.textContent = (await copyText(text)) ? 'Copied' : 'Press and hold to copy'
+      setTimeout(() => (copy.textContent = 'Copy'), 1500)
+    })
+    const del = document.createElement('button')
+    del.type = 'button'
+    del.className = 'small danger'
+    del.textContent = '\u2715'
+    del.setAttribute('aria-label', 'Delete this line')
+    del.addEventListener('click', () => {
+      const all = $('plantext').value.split('\n')
+      all.splice(i, 1)
+      $('plantext').value = all.join('\n')
+      savePlan()
+      renderPlanLines()
+    })
+    row.append(info, copy, del)
+    box.append(row)
+  })
+  $('planinfo').className = 'hint small-hint'
+  $('planinfo').textContent = parts ? `${plural(parts, 'part')} in this plan.` : PLAN_HELP
+}
+const PLAN_HELP = $('planinfo').textContent
+function savePlan() {
+  try {
+    localStorage.setItem(`vibe-plan-${cur.id}`, $('plantext').value)
+  } catch {
+    // remembered only for this visit
+  }
+}
+$('plantext').addEventListener('input', () => {
+  savePlan()
+  renderPlanLines()
+})
+$('planpaste').addEventListener('click', async () => {
+  try {
+    $('plantext').value = await navigator.clipboard.readText()
+    savePlan()
+    renderPlanLines()
+  } catch {
+    $('planinfo').textContent = 'Your browser did not allow pasting with a button. Press and hold in the box below and choose Paste.'
+    $('planinfo').className = 'hint small-hint bad'
+  }
+})
+$('plancopy').addEventListener('click', async () => {
+  const ok = $('plantext').value ? await copyText($('plantext').value) : false
+  $('plancopy').textContent = ok ? 'Copied' : 'Nothing to copy'
+  setTimeout(() => ($('plancopy').textContent = 'Copy all'), 1500)
+})
+$('planclear').addEventListener('click', () => {
+  if (!$('plantext').value.trim() || !confirm('Delete the whole plan text?')) return
+  $('plantext').value = ''
+  savePlan()
+  renderPlanLines()
+})
 $('planvoice').addEventListener('change', () => {
   try {
     localStorage.setItem('vibe-voice', $('planvoice').value)

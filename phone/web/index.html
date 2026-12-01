@@ -106,10 +106,16 @@
       <h3 class="inner">Make the video</h3>
       <textarea id="plantext" rows="7" spellcheck="false" autocomplete="off" placeholder="Paste Claude's plan here: a table with one row per part:&#10;| Part | Video and time | Voice-over line |"></textarea>
       <div class="row">
+        <button id="planpaste" type="button" class="small">Paste</button>
+        <button id="plancopy" type="button" class="small">Copy all</button>
+        <button id="planclear" type="button" class="small danger">Clear</button>
+      </div>
+      <div id="planlines" aria-label="Lines of the plan"></div>
+      <div class="row">
         <select id="planvoice" aria-label="Voice"></select>
         <select id="plansound" aria-label="Original sound">
-          <option value="off">Remove original sound</option>
-          <option value="quiet">Keep it quietly</option>
+          <option value="off">Sound: off</option>
+          <option value="quiet">Sound: quiet</option>
         </select>
       </div>
       <div class="row">
@@ -119,13 +125,13 @@
           <option value="1.1">Voice: faster</option>
         </select>
         <select id="planframe" aria-label="Picture">
-          <option value="fit">Whole picture, blurred sides</option>
-          <option value="fill">Fill the screen (crops)</option>
+          <option value="fit">Whole picture</option>
+          <option value="fill">Fill (crops)</option>
         </select>
       </div>
       <div class="row">
         <select id="plancaps" aria-label="Captions and step numbers">
-          <option value="on">Big captions + step numbers: on</option>
+          <option value="on">Captions: on</option>
           <option value="off">Captions: off</option>
         </select>
         <input id="plantitle" type="text" maxlength="40" autocomplete="off" placeholder="Title on screen (optional)">

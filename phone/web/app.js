@@ -6,7 +6,12 @@ const $ = (id) => document.getElementById(id)
 if (key) $('manifest').href = `manifest.webmanifest?k=${encodeURIComponent(key)}`
 
 async function api(path, body = {}) {
-  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify(body) })
+  let res
+  try {
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify(body) })
+  } catch {
+    throw new Error('The laptop did not answer. Check that it is on, Tailscale is connected on your phone, and try again in a few seconds.')
+  }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     const e = new Error(data.error || `Error ${res.status}`)

@@ -97,3 +97,10 @@ h3 { font-size:.95rem; color:var(--dim); margin:18px 0 6px; font-weight:600; }
 #planinfo.bad { color:var(--bad); white-space:pre-wrap; }
 h3.inner { margin:0 0 8px; font-size:1rem; color:var(--text); }
 audio.player-audio { width:100%; margin-top:10px; }
+#planlines { margin:8px 0 0; }
+.planline { margin-bottom:6px; }
+.planline .file-info { padding:6px 10px; font-size:.85rem; }
+.planline button { width:auto; flex:none; }
+#pplan .row select, #pplan .row input { min-width:0; }
+#pplan .row input { flex:1; width:auto; }
+#pplan .row select { font-size:.9rem; padding:8px; }
