@@ -7,7 +7,7 @@
  *
  * A part can also show phone screenshots at the side of a landscape video: "Video 4 0:41-1:10 + Shot 2" (Shot 1, 2... in the order they were added).
  * A video is "Video 4" / "V4" (its number in the project text, which is the natural name order) or its file name.
- * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | spicy | keywords | off   title: ZERO KEYBOARD   shape: vertical | horizontal | square
+ * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | spicy | keywords | off   title: ZERO KEYBOARD   zoom: off | slow | punch   music: off | chill | upbeat   shape: vertical | horizontal | square
  * Nothing here touches a file: the caller gives the list of the project's videos, and only those can be named.
  */
 
@@ -18,7 +18,7 @@ export const VOICE_LABELS = {
 }
 /** Not a voice: keep the video's own voice and caption it from its transcript. */
 export const OWN_VOICE = 'original'
-export const DEFAULTS = { voice: 'am_michael', speed: 1.0, sound: 'off', reframe: 'fit', captions: 'on', title: '' }
+export const DEFAULTS = { voice: 'am_michael', speed: 1.0, sound: 'off', reframe: 'fit', captions: 'on', title: '', zoom: 'off', music: 'off' }
 const MAX_PARTS = 30
 const MAX_RANGES = 120
 const MAX_LINE = 400
@@ -66,11 +66,17 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
     const line = i + 1
     const t = raw.trim()
     if (!t) return
-    const o = /^(?:[-*]\s*)?(voice|speed|sound|original sound|reframe|shape|captions|badges|step numbers|title)\s*[:=]\s*(.+)$/i.exec(t)
+    const o = /^(?:[-*]\s*)?(voice|speed|sound|original sound|reframe|shape|captions|badges|step numbers|title|zoom|music)\s*[:=]\s*(.+)$/i.exec(t)
     if (o && !t.includes('|')) {
       const k = o[1].toLowerCase().replace('original sound', 'sound').replace('step numbers', 'badges')
       const v = clean(o[2]).toLowerCase()
-      if (k === 'shape') {
+      if (k === 'zoom') {
+        if (['off', 'slow', 'punch'].includes(v)) opt.zoom = v
+        else errors.push(`Line ${line}: zoom must be off, slow or punch.`)
+      } else if (k === 'music') {
+        if (['off', 'chill', 'upbeat'].includes(v)) opt.music = v
+        else errors.push(`Line ${line}: music must be off, chill or upbeat.`)
+      } else if (k === 'shape') {
         if (['vertical', 'horizontal', 'square'].includes(v)) opt.shape = v
         else errors.push(`Line ${line}: shape must be vertical, horizontal or square.`)
       } else if (k === 'title') opt.title = titleText(clean(o[2]))
@@ -153,7 +159,7 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
   if (ranges > MAX_RANGES) errors.push(`That is ${ranges} time ranges; the most is ${MAX_RANGES}.`)
   if (errors.length) return { plan: null, errors: errors.slice(0, 12) }
   const on = opt.captions !== 'off'
-  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, captionStyle: ['spicy', 'keywords'].includes(opt.captions) ? opt.captions : 'classic', badges: on, title: titleText(opt.title), parts }, errors: [] }
+  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, zoom: opt.zoom, music: opt.music, captionStyle: ['spicy', 'keywords'].includes(opt.captions) ? opt.captions : 'classic', badges: on, title: titleText(opt.title), parts }, errors: [] }
 }
 
 /** The on-screen title: letters, digits, spaces and a little punctuation, at most 40 characters. */

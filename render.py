@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 import captions as captions_mod
+import music as music_mod
 import voice as voice_mod
 
 FONT_DIR = Path(__file__).resolve().parent / "assets" / "fonts"
@@ -113,7 +114,17 @@ def side_width(w: int) -> int:
     return int(w * SIDE_SHARE) // 2 * 2
 
 
-def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: int, mode: str, out: Path, shots: list[dict] | None = None) -> list[str]:
+def zoom_expr(kind: str, index: int, target: float) -> str:
+    """The zoom factor over the part's time t (seconds): slow = a gentle push in (or pull out on every second part); punch = a quick push-in then a slow creep."""
+    d = max(target, 1.0)
+    if kind == "punch":
+        return f"(1+0.14*min(t/0.35,1)+0.03*min(t/{d:.3f},1))"
+    if index % 2 == 0:
+        return f"(1+0.10*min(t/{d:.3f},1))"
+    return f"(1.10-0.10*min(t/{d:.3f},1))"
+
+
+def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: int, mode: str, out: Path, shots: list[dict] | None = None, zoom: str = "off", index: int = 0) -> list[str]:
     """One part's picture. With `shots` the video uses the left 70% of the frame and the phone screenshots take turns at the right."""
     shots = shots or []
     side = side_width(w) if shots else 0
@@ -125,6 +136,9 @@ def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: 
         chains.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={FPS},{reframe_filter(mw, h, mode)},format=yuv420p[v{i}]")
     joined = "".join(f"[v{i}]" for i in range(len(ranges)))
     graph = ";".join(chains) + f";{joined}concat=n={len(ranges)}:v=1:a=0[c];[c]setpts=PTS/{factor:.6f},tpad=stop_mode=clone:stop_duration={target + 5:.3f},trim=duration={target:.3f},setpts=PTS-STARTPTS,fps={FPS}[v]"
+    if zoom in ("slow", "punch"):
+        z = zoom_expr(zoom, index, target)
+        graph += f";[v]scale=w='2*trunc(iw*{z}/2)':h='2*trunc(ih*{z}/2)':eval=frame,crop={mw}:{h}[v]"
     final = "[v]"
     if shots:
         n = len(ranges)
@@ -198,6 +212,8 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
     quiet = plan.get("sound") == "quiet" and not own
     vname = plan.get("voice", voice_mod.DEFAULT_VOICE)
     speed = float(plan.get("speed", 1.0))
+    zoom = plan.get("zoom", "off") if plan.get("zoom") in ("off", "slow", "punch") else "off"
+    music_style = plan.get("music", "off") if plan.get("music") in music_mod.STYLES else "off"
 
     # 1. check every video range before spending time on anything else
     info: dict[str, dict] = {}
@@ -254,7 +270,7 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
             src = sum(r["end"] - r["start"] for r in part["ranges"])
             f = speed_factor(src, targets[i])
             vid = work / f"part{i}.mp4"
-            run(part_video_cmd(part["ranges"], f, targets[i], w, h, mode, vid, part.get("shots")), f"Cutting part {i + 1}")
+            run(part_video_cmd(part["ranges"], f, targets[i], w, h, mode, vid, part.get("shots"), zoom, i), f"Cutting part {i + 1}")
             video_parts.append(vid)
             if quiet or own:
                 aud = work / f"part{i}.wav"
@@ -269,22 +285,32 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         out = unique_name(out_dir, base_name)
         out_dir.mkdir(parents=True, exist_ok=True)
         cmd_in = ["-f", "concat", "-safe", "0", "-i", str(listing)]
-        if own:
+        # the sound: the new voice (or the video's own voice), optionally with the original sound quiet under it, then a music bed
+        if own or quiet:
             bg_list = work / "bg.txt"
             bg_list.write_text("".join(f"file '{p.as_posix()}'\n" for p in audio_parts), encoding="utf-8")
+        if own:
             cmd_in += ["-f", "concat", "-safe", "0", "-i", str(bg_list)]
-            audio_graph = "[1:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+            vo = "[1:a]aresample=48000,aformat=channel_layouts=stereo[vo]"
+            n_in = 2
+        elif quiet:
+            cmd_in += ["-i", str(voice_wav), "-f", "concat", "-safe", "0", "-i", str(bg_list)]
+            vo = "[1:a]aresample=48000,aformat=channel_layouts=stereo[v];[2:a]volume=0.12[b];[v][b]amix=inputs=2:duration=first:normalize=0[vo]"
+            n_in = 3
         else:
             cmd_in += ["-i", str(voice_wav)]
-        if own:
-            pass
-        elif quiet:
-            bg_list = work / "bg.txt"
-            bg_list.write_text("".join(f"file '{p.as_posix()}'\n" for p in audio_parts), encoding="utf-8")
-            cmd_in += ["-f", "concat", "-safe", "0", "-i", str(bg_list)]
-            audio_graph = "[1:a]aresample=48000,aformat=channel_layouts=stereo[v];[2:a]volume=0.12[b];[v][b]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+            vo = "[1:a]aresample=48000,aformat=channel_layouts=stereo[vo]"
+            n_in = 2
+        if music_style != "off":
+            progress(86, "Making the music")
+            music_wav = music_mod.make_music(work / "music.wav", sum(targets) + 1, music_style)
+            cmd_in += ["-i", str(music_wav)]
+            # the music steps back while someone speaks, and comes up in the gaps
+            audio_graph = (f"{vo};[vo]asplit=2[vo1][vo2];[{n_in}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.5[m];"
+                           f"[m][vo2]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[md];"
+                           f"[vo1][md]amix=inputs=2:duration=first:normalize=0:weights='1 0.45',loudnorm=I=-14:TP=-1.5:LRA=11[a]")
         else:
-            audio_graph = "[1:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+            audio_graph = f"{vo};[vo]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
         use_captions = plan.get("captions", True)
         use_badges = plan.get("badges", True)
         title = str(plan.get("title") or "")

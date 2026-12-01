@@ -662,7 +662,7 @@ $('planmake').addEventListener('click', async () => {
   $('planinfo').textContent = ''
   vSay('Checking the plan...')
   try {
-    const r = await api('/api/plan/render', { project: cur.id, text, voice: $('planmode').value === 'own' ? 'original' : $('planvoice').value || undefined, sound: $('plansound').value, shape: $('planshape').value, speed: Number($('planspeed').value), reframe: $('planframe').value, captions: $('plancaps').value, title: $('plantitle').value.trim() || undefined })
+    const r = await api('/api/plan/render', { project: cur.id, text, voice: $('planmode').value === 'own' ? 'original' : $('planvoice').value || undefined, sound: $('plansound').value, shape: $('planshape').value, speed: Number($('planspeed').value), reframe: $('planframe').value, captions: $('plancaps').value, zoom: $('planzoom').value, music: $('planmusic').value, title: $('plantitle').value.trim() || undefined })
     vSay(`Making the video from ${plural(r.parts, 'part')}...`)
     $('vbar').value = 0
     $('vstep').textContent = 'Starting'

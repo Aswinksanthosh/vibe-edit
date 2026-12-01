@@ -274,6 +274,32 @@ class Rendering(unittest.TestCase):
         self.assertGreater(middle[1], 150)   # green in the middle
         self.assertGreater(bottom[2], 180)   # blue at the end
 
+    def test_zoom_and_music_are_added_without_changing_the_length(self):
+        plain = render.render(self.plan(), self.dir / "zm0", "r", lambda *a: None, synth=fake_synth)
+        for zoom, music in (("slow", "chill"), ("punch", "upbeat")):
+            res = render.render(self.plan(zoom=zoom, music=music), self.dir / f"zm_{zoom}", "r", lambda *a: None, synth=fake_synth)
+            self.assertAlmostEqual(res["seconds"], plain["seconds"], delta=0.3)
+            _, v, a = self.info(res["file"])
+            self.assertEqual((v["width"], v["height"]), (1080, 1920))
+            self.assertEqual(a["codec_name"], "aac")
+
+        def level(path):
+            p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True)
+            import re
+            return float(re.search(r"mean_volume: (-?[0-9.]+) dB", p.stderr).group(1))
+        zoomed = render.render(self.plan(zoom="punch"), self.dir / "zm_z", "r", lambda *a: None, synth=fake_synth)
+        self.assertAlmostEqual(zoomed["seconds"], plain["seconds"], delta=0.3)
+
+    def test_music_fills_the_gaps_and_stays_quiet_under_the_voice(self):
+        import music
+        m = music.make_music(self.dir / "m.wav", 12, "chill")
+        data, sr = soundfile.read(str(m))
+        self.assertAlmostEqual(len(data) / sr, 12, delta=0.1)
+        self.assertEqual(data.shape[1], 2)
+        self.assertLessEqual(float(np.abs(data).max()), 0.62)
+        with self.assertRaises(ValueError):
+            music.make_music(self.dir / "x.wav", 5, "metal")
+
     def test_original_sound_can_be_kept_quietly(self):
 
         off = render.render(self.plan(), self.dir / "q_off", "r", lambda *a: None, synth=fake_synth)

@@ -253,6 +253,8 @@ export function createApp({ config, auth, vibe, shots = null, uploads = null, ex
             reframe: body.reframe === 'fill' ? 'fill' : body.reframe === 'fit' ? 'fit' : undefined,
             captions: ['off', 'on', 'spicy', 'keywords'].includes(body.captions) ? body.captions : undefined,
             title: typeof body.title === 'string' ? body.title : undefined,
+            zoom: ['off', 'slow', 'punch'].includes(body.zoom) ? body.zoom : undefined,
+            music: ['off', 'chill', 'upbeat'].includes(body.music) ? body.music : undefined,
             shape: ['vertical', 'horizontal', 'square'].includes(body.shape) ? body.shape : pr.format,
           }, shots && shots.list ? shots.list(pr.id).map((s) => ({ ...s, path: shots.pathOf(s.id) })).filter((s) => s.path) : [])
           if (!plan) return send(res, 400, { error: errors[0], errors })

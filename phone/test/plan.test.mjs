@@ -123,6 +123,16 @@ describe('reading the plan', () => {
     assert.equal(r.captionStyle, 'keywords')
     assert.deepEqual(r.parts.map((p) => [p.text, p.caption]), [['I never touch it', 'NO KEYBOARD'], ['Just talking', '']])
   })
+  test('zoom and music can be set on the page or in the plan, only to real values', () => {
+    const row = '| Video 1 0:00-0:05 | hi |'
+    const d = parsePlan(row, videos).plan
+    assert.deepEqual([d.zoom, d.music], ['off', 'off'])
+    const p = parsePlan('zoom: punch\nmusic: chill\n' + row, videos).plan
+    assert.deepEqual([p.zoom, p.music], ['punch', 'chill'])
+    assert.deepEqual([parsePlan(row, videos, { zoom: 'slow', music: 'upbeat' }).plan.zoom, parsePlan(row, videos, { zoom: 'slow', music: 'upbeat' }).plan.music], ['slow', 'upbeat'])
+    assert.match(parsePlan('zoom: wild\n' + row, videos).errors[0], /zoom must be/)
+    assert.match(parsePlan('music: metal\n' + row, videos).errors[0], /music must be/)
+  })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]
     assert.match(parsePlan('| clip 0:00-0:05 | hi |', vs).errors[0], /more than one video/)
