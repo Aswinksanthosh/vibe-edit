@@ -6,6 +6,8 @@ import { after, before, describe, test } from 'node:test'
 import { createAuth } from '../src/auth.mjs'
 import { normalizeConfig } from '../src/config.mjs'
 import { createApp } from '../src/server.mjs'
+import { readLaptop } from '../src/laptop.mjs'
+import { resolveTheme } from '../src/themes.mjs'
 import { checkUrl, createVibe } from '../src/vibe.mjs'
 
 describe('checkUrl', () => {
@@ -52,7 +54,7 @@ setTimeout(() => console.log('# Fake report\\nargs: ' + JSON.stringify(a)), 400)
   auth = createAuth({ file: join(base, 'phones.json') })
   key = auth.add('t').key
   const vibe = createVibe({ dir, command: [process.execPath, fake] })
-  server = createApp({ config: normalizeConfig({ allow: ['loopback'] }), auth, vibe })
+  server = createApp({ laptop: () => ({ name: 'ROG', theme: resolveTheme('neon', 'ROG') }), config: normalizeConfig({ allow: ['loopback'] }), auth, vibe })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   port = server.address().port
 })
@@ -145,9 +147,23 @@ describe('page and network', () => {
       assert.equal(Buffer.from(await r.arrayBuffer()).subarray(1, 4).toString(), 'PNG', f)
     }
     const m = await (await fetch(`http://127.0.0.1:${port}/manifest.webmanifest?k=${key}`)).json()
-    assert.equal(m.name, 'Vibe Edit')
+    assert.equal(m.name, 'Vibe Edit · ROG')
+    assert.match(await (await fetch(`http://127.0.0.1:${port}/theme.css`)).text(), /--accent:#ff2bd6/, 'the laptop\'s colour')
     assert.equal(m.start_url, `/?k=${key}`)
     assert.equal((await (await fetch(`http://127.0.0.1:${port}/manifest.webmanifest?k=bad`)).json()).start_url, '/')
+  })
+  test('the laptop name and colour are read from the hub\'s settings on the same laptop (read only)', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const f = join(mkdtempSync(join(tmpdir(), 'lp-')), 'config.json')
+    writeFileSync(f, JSON.stringify({ name: 'Asus <2>', theme: 'tactical', root: '/secret' }))
+    const l = readLaptop(f)
+    assert.equal(l.name, 'Asus 2')
+    assert.equal(l.theme.id, 'tactical')
+    assert.deepEqual(Object.keys(l), ['name', 'theme'], 'nothing else of the hub\'s settings is used')
+    const none = readLaptop(join(tmpdir(), 'nope-does-not-exist.json'))
+    assert.ok(none.name && none.theme.accent, 'no hub yet: the computer\'s own name and an automatic colour')
   })
   test('settings fall back to safe defaults', () => {
     const c = normalizeConfig({ port: 80, allow: ['everyone'], videoHosts: ['ok.com', 'bad host!'] })

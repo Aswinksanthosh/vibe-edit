@@ -24,6 +24,9 @@ import { isAllowedAddress } from './net.mjs'
 import { rangeOf } from './exports.mjs'
 import { FORMATS } from './projects.mjs'
 import { buildBrief, cleanReport, reportKey } from './brief.mjs'
+import { letterOf, makeIcon } from './icon.mjs'
+import { readLaptop } from './laptop.mjs'
+import { themeCss } from './themes.mjs'
 import { OWN_VOICE, VOICES, VOICE_LABELS, parsePlan, slug } from './plan.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
@@ -100,7 +103,7 @@ function readBody(req, limit = MAX_BODY) {
   })
 }
 
-export function createApp({ config, auth, vibe, shots = null, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
+export function createApp({ config, auth, vibe, laptop = readLaptop, shots = null, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
   const files = pageFiles()
   /** The saved report of an uploaded video: the id remembered when it was analysed, or (for older ones) the id its file would have. */
   function reportIdFor(u) {
@@ -122,11 +125,17 @@ export function createApp({ config, auth, vibe, shots = null, uploads = null, ex
       const ip = req.socket.remoteAddress ?? ''
       if (req.method === 'GET') {
         if (url.pathname === '/health') return send(res, 200, 'ok', 'text/plain')
+        if (url.pathname === '/theme.css') return send(res, 200, themeCss(laptop().theme), 'text/css; charset=utf-8')
+        const iconSize = { '/icon-192.png': 192, '/icon-512.png': 512, '/apple-touch-icon.png': 180 }[url.pathname]
+        if (iconSize) {
+          const l = laptop()
+          return send(res, 200, makeIcon(iconSize, l.theme.accent, l.theme.bg, letterOf(l.name)), 'image/png')
+        }
         if (url.pathname === '/manifest.webmanifest') {
           const key = url.searchParams.get('k') ?? ''
           const paired = /^[A-Za-z0-9_-]{20,64}$/.test(key) && auth.verify(ip, key).ok
           return send(res, 200, {
-            name: 'Vibe Edit', short_name: 'Vibe Edit', display: 'standalone', background_color: '#0e1116', theme_color: '#0e1116', start_url: paired ? `/?k=${key}` : '/',
+            name: `Vibe Edit · ${laptop().name}`, short_name: `Edit ${laptop().name}`.slice(0, 12), display: 'standalone', background_color: laptop().theme.bg, theme_color: laptop().theme.bg, start_url: paired ? `/?k=${key}` : '/',
             icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
           }, 'application/manifest+json')
         }
@@ -209,7 +218,7 @@ export function createApp({ config, auth, vibe, shots = null, uploads = null, ex
       switch (url.pathname) {
         case '/api/state': {
           const r = vibe.running()
-          return send(res, 200, { available: vibe.available(), reports: vibe.reports(), running: r ? { id: r.id, url: r.url } : null })
+          return send(res, 200, { name: laptop().name, available: vibe.available(), reports: vibe.reports(), running: r ? { id: r.id, url: r.url } : null })
         }
         case '/api/analyze': {
           const r = vibe.start(body.url, body.lang)
