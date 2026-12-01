@@ -77,7 +77,7 @@ def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", caption
     """parts: [{label, start, end, marks}] with times in the final video (seconds)."""
     w, h = size
     vertical = h > w
-    cap_size = int(w * 0.105)
+    cap_size = int(min(w, h) * 0.105)  # sized by the short side, so a wide frame does not get giant letters
     cap_margin = int(h * (0.30 if vertical else 0.14))
     top_margin = int(h * (0.10 if vertical else 0.06))
     head = f"""[Script Info]

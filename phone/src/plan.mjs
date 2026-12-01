@@ -6,7 +6,7 @@
  *   | One  | Video 3 0:04-0:20 + 1:20-1:42    | I turn my laptop on from my phone.   |
  *
  * A video is "Video 4" / "V4" (its number in the project text, which is the natural name order) or its file name.
- * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | off   title: ZERO KEYBOARD
+ * Optional lines anywhere:  voice: am_michael   speed: 1.0   sound: off | quiet   reframe: fit | fill   captions: on | off   title: ZERO KEYBOARD   shape: vertical | horizontal | square
  * Nothing here touches a file: the caller gives the list of the project's videos, and only those can be named.
  */
 
@@ -65,7 +65,10 @@ export function parsePlan(text, videos, options = {}) {
     if (o && !t.includes('|')) {
       const k = o[1].toLowerCase().replace('original sound', 'sound').replace('step numbers', 'badges')
       const v = clean(o[2]).toLowerCase()
-      if (k === 'title') opt.title = titleText(clean(o[2]))
+      if (k === 'shape') {
+        if (['vertical', 'horizontal', 'square'].includes(v)) opt.shape = v
+        else errors.push(`Line ${line}: shape must be vertical, horizontal or square.`)
+      } else if (k === 'title') opt.title = titleText(clean(o[2]))
       else if (k === 'captions' || k === 'badges') {
         if (/^(on|yes|show|true)$/.test(v)) opt.captions = 'on'
         else if (/^(off|no|hide|false)$/.test(v)) opt.captions = 'off'

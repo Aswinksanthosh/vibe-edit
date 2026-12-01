@@ -110,6 +110,8 @@ class Ass(unittest.TestCase):
         hz = c.build_ass(parts(), (1920, 1080))
         self.assertNotEqual(re.search(r"Style: Cap,.*", v).group(0), re.search(r"Style: Cap,.*", hz).group(0))
         self.assertIn("PlayResX: 1920", hz)
+        size = lambda a: int(re.search(r"Style: Cap,Anton,(\d+),", a).group(1))
+        self.assertEqual(size(v), size(hz), "letters are sized by the short side, so a wide frame has the same size letters")
 
 
 if __name__ == "__main__":

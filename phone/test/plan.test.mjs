@@ -97,6 +97,11 @@ describe('reading the plan', () => {
     }
     assert.match(parsePlan('| Video 1 0:00-0:05 | a |\n| Video 9 0:00-0:05 | b |', videos).errors[0], /^Line 2:/)
   })
+  test('the shape can be set in the plan (it overrides the project\'s shape), and only to a real shape', () => {
+    assert.equal(parsePlan('shape: horizontal\n| Video 1 0:00-0:05 | hi |', videos, { shape: 'vertical' }).plan.shape, 'horizontal')
+    assert.equal(parsePlan('| Video 1 0:00-0:05 | hi |', videos, { shape: 'square' }).plan.shape, 'square')
+    assert.match(parsePlan('shape: wide\n| Video 1 0:00-0:05 | hi |', videos).errors[0], /vertical, horizontal or square/)
+  })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]
     assert.match(parsePlan('| clip 0:00-0:05 | hi |', vs).errors[0], /more than one video/)
