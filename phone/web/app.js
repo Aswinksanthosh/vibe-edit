@@ -38,6 +38,8 @@ function vSay(text, bad = false) {
 
 function showReport(text) {
   $('vout').textContent = text
+  $('vout').classList.add('collapsed') // a short look first; "Show all" opens the whole report
+  $('vexpand').textContent = 'Show all'
   $('vresult').hidden = false
   $('vresult').scrollIntoView({ block: 'start' })
 }
@@ -140,6 +142,13 @@ async function copyText(text) {
   return ok
 }
 
+$('vexpand').addEventListener('click', () => {
+  const closed = $('vout').classList.toggle('collapsed')
+  $('vexpand').textContent = closed ? 'Show all' : 'Show less'
+})
+$('vclose').addEventListener('click', () => {
+  $('vresult').hidden = true
+})
 $('vcopy').addEventListener('click', async () => {
   const ok = await copyText($('vout').textContent)
   vSay(ok ? 'Copied. Paste it into your Claude chat.' : 'Could not copy automatically: touch and hold the text to select it.', !ok)

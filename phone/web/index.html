@@ -26,8 +26,12 @@
 </div>
 <p id="vstatus" role="status"></p>
 <section id="vresult" class="card" hidden>
-  <pre id="vout"></pre>
-  <button id="vcopy" type="button">Copy report</button>
+  <div class="row">
+    <button id="vcopy" type="button" class="primary small">Copy report</button>
+    <button id="vexpand" type="button" class="small">Show all</button>
+    <button id="vclose" type="button" class="small">Close</button>
+  </div>
+  <pre id="vout" class="collapsed"></pre>
 </section>
 
 <div id="tab-projects">

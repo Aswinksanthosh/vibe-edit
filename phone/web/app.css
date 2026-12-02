@@ -112,3 +112,10 @@ audio.player-audio { width:100%; margin-top:10px; }
 .check-line input { width:22px; height:22px; min-height:0; flex:none; margin-top:2px; accent-color:var(--accent); }
 #syncbody h3 { margin-top:16px; }
 #syncinvitebox { margin-top:8px; font-size:.8rem; }
+
+/* a report is long: a few lines first, the rest on request, and the buttons stay above it */
+#vresult .row { margin:0 0 8px; }
+#vresult .row button { width:auto; flex:1 1 auto; white-space:nowrap; padding-inline:10px; }
+#vout { margin:0; }
+#vout.collapsed { max-height:8.6em; overflow:hidden; -webkit-mask-image:linear-gradient(#000 65%, transparent); mask-image:linear-gradient(#000 65%, transparent); }
+#vout:not(.collapsed) { max-height:55vh; overflow:auto; }
