@@ -62,5 +62,5 @@ export function createLibrary({ base = defaultBase(), extra = [], maxDepth = 1, 
       return false
     }
   }
-  return { list, pathOf, ensure, where: dirOf, extraFolders: () => extra.map((f) => basename(f)) }
+  return { list, pathOf, ensure, base, where: dirOf, extraFolders: () => extra.map((f) => basename(f)) }
 }

@@ -186,5 +186,5 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
     return { removed: n }
   }
 
-  return { start, startFile, startGraphicsTest, startVoiceTest, startRender, stop, remove, clear, job, reports, report, transcript, hasReport, available, running: () => (running ? jobs.get(running) : null) }
+  return { outDir: out, start, startFile, startGraphicsTest, startVoiceTest, startRender, stop, remove, clear, job, reports, report, transcript, hasReport, available, running: () => (running ? jobs.get(running) : null) }
 }

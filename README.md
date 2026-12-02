@@ -102,3 +102,7 @@ Double-click **Install.cmd** and say yes to the administrator question (once, fo
 | Cuts, silence, loudness, frames | ffmpeg |
 
 Tests: `python -m unittest discover -s tests` (the tool) and `cd phone` then `node --test` (the phone page).
+
+## Sync from another laptop
+
+**Projects, then Sync from another laptop** copies what this laptop is missing (projects, uploaded videos, reports, finished videos) from your other laptop over Tailscale, with no USB drive. On the laptop that HAS the files tap **Make a link for the other laptop** and copy it. On the laptop that needs them tap **Add a laptop**, paste the link, then **Sync now**. It never deletes anything and never replaces a newer file; run it on the other laptop too for both ways. Downloaded reference videos and the original project folders are only copied when you tick them.

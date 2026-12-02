@@ -105,7 +105,7 @@ function readBody(req, limit = MAX_BODY) {
   })
 }
 
-export function createApp({ config, auth, vibe, laptop = readLaptop, shots = null, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
+export function createApp({ config, auth, vibe, laptop = readLaptop, sync = null, invite = null, shots = null, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
   const files = pageFiles()
   /** The saved report of an uploaded video: the id remembered when it was analysed, or (for older ones) the id its file would have. */
   function reportIdFor(u) {
@@ -151,6 +151,30 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, shots = nul
           if (!file) return send(res, 404, { error: 'No such picture.' })
           const type = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' }[extname(file)] ?? 'application/octet-stream'
           return send(res, 200, readFileSync(file), type)
+        }
+        if (url.pathname.startsWith('/sync/file/')) {
+          // Another laptop of the owner copies files from here (see sync.mjs). A pairing key in the header, a fixed folder per root, no path can leave it.
+          if (!sync) return send(res, 404, { error: 'Not available.' })
+          const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+          const who = auth.verify(ip, bearer)
+          if (!who.ok) return send(res, who.status, { error: who.error })
+          let rest
+          try {
+            rest = url.pathname.slice('/sync/file/'.length).split('/').map(decodeURIComponent)
+          } catch {
+            return send(res, 404, { error: 'No such file.' })
+          }
+          const f = sync.fileOf(rest[0], rest.slice(1).join('/'))
+          if (!f) return send(res, 404, { error: 'No such file.' })
+          const range = rangeOf(req.headers.range, f.size)
+          if (range === 'bad') {
+            res.writeHead(416, { ...HEADERS, 'Content-Range': `bytes */${f.size}` })
+            return res.end()
+          }
+          const { start, end } = range ?? { start: 0, end: f.size - 1 }
+          res.writeHead(range ? 206 : 200, { ...HEADERS, 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': f.size ? end - start + 1 : 0, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${f.size}` } : {}) })
+          if (!f.size) return res.end()
+          return createReadStream(f.path, { start, end }).on('error', () => res.destroy()).pipe(res)
         }
         if (url.pathname.startsWith('/export/')) {
           // Media players cannot send a header, so this one GET route also accepts the pairing key as ?k=
@@ -252,6 +276,45 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, shots = nul
           const r = vibe.startVoiceTest(Array.isArray(body.voices) ? body.voices.filter((v) => VOICES.includes(v)) : [])
           log(r.error ? `voice test refused: ${r.error}\n` : `voice test started ${r.id}\n`)
           return send(res, r.error ? 400 : 200, r)
+        }
+        case '/api/sync/manifest': {
+          if (!sync) return send(res, 404, { error: 'Not available.' })
+          return send(res, 200, { files: sync.manifest(Array.isArray(body.roots) ? body.roots.map(String) : undefined) })
+        }
+        case '/api/sync/peers': {
+          if (!sync) return send(res, 200, { peers: [], status: { running: false, phase: 'idle' } })
+          return send(res, 200, { peers: sync.peers.list(), status: sync.status() })
+        }
+        case '/api/sync/peer-add': {
+          if (!sync) return send(res, 404, { error: 'Not available.' })
+          const r = sync.peers.add(body.name, body.url)
+          log(r.error ? `sync: laptop not added (${r.error})\n` : `sync: laptop added ${r.peer.name}\n`)
+          return send(res, r.error ? 400 : 200, r)
+        }
+        case '/api/sync/peer-remove': {
+          if (!sync) return send(res, 404, { error: 'Not available.' })
+          return send(res, 200, { ok: sync.peers.remove(String(body.id ?? '')) })
+        }
+        case '/api/sync/start': {
+          if (!sync) return send(res, 404, { error: 'Not available.' })
+          const r = sync.start(String(body.peer ?? ''), { originals: body.originals === true, referenceVideos: body.referenceVideos === true })
+          log(r.error ? `sync refused: ${r.error}\n` : 'sync started\n')
+          return send(res, r.error ? 400 : 200, r)
+        }
+        case '/api/sync/status': {
+          return send(res, 200, sync ? sync.status() : { running: false, phase: 'idle' })
+        }
+        case '/api/sync/stop': {
+          return send(res, 200, { stopped: Boolean(sync?.stop()) })
+        }
+        case '/api/sync/invite': {
+          // A link another laptop pastes to copy from this one: a NEW pairing key, so only a paired phone can ask for it.
+          if (!invite) return send(res, 404, { error: 'Not available.' })
+          try {
+            return send(res, 200, { url: invite('Laptop sync') })
+          } catch (err) {
+            return send(res, 400, { error: String(err?.message ?? err).slice(0, 200) })
+          }
         }
         case '/api/shots/list': {
           if (!shots || !projects?.get(String(body.project ?? ''))) return send(res, 200, { shots: [] })

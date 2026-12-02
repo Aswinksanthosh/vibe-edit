@@ -54,6 +54,27 @@
       </div>
     </form>
     <div id="plist"></div>
+    <div id="p-sync" class="card">
+      <button id="syncopen" type="button" class="wide">Sync from another laptop</button>
+      <div id="syncbody" hidden>
+        <p class="hint small-hint">Copies what this laptop is missing (projects, videos, reports, finished videos) from your other laptop, over Tailscale. It never deletes anything and never replaces a newer file. Run it on the other laptop too for both ways.</p>
+        <div id="syncpeers"></div>
+        <h3>Add a laptop to copy from</h3>
+        <input id="syncname" type="text" maxlength="20" autocomplete="off" placeholder="Name of the other laptop (for example ROG)">
+        <input id="syncurl" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste its sync link (100.x.x.x:8802/?k=...)">
+        <button id="syncadd" type="button" class="primary wide">Add this laptop</button>
+        <h3>Let another laptop copy from this one</h3>
+        <button id="syncinvite" type="button" class="wide">Make a link for the other laptop</button>
+        <input id="syncinvitebox" type="text" readonly hidden aria-label="Sync link">
+        <p id="syncinvitenote" class="hint small-hint" hidden>Copy it and paste it on the other laptop (Sync, Add a laptop). It is a key to this laptop: do not share it.</p>
+        <h3>What to copy</h3>
+        <label class="check-line"><input id="syncref" type="checkbox"> Also the downloaded reference videos in the reports (large)</label>
+        <label class="check-line"><input id="syncorig" type="checkbox"> Also the original project video folders (large)</label>
+        <progress id="syncbar" max="100" value="0" hidden></progress>
+        <p id="syncstatus" class="hint small-hint"></p>
+        <button id="syncstop" type="button" class="danger wide" hidden>Stop</button>
+      </div>
+    </div>
   </div>
 
   <div id="p-project" hidden>
@@ -224,5 +245,6 @@
 <script src="links.js"></script>
 <script src="graphics.js"></script>
 <script src="projects.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>
