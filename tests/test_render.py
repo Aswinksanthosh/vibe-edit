@@ -377,9 +377,11 @@ class Rendering(unittest.TestCase):
 
         base = self.plan()
         base["parts"][1]["label"] = "1. Two ranges"
+        import copy
+        plain = copy.deepcopy(base)  # the same plan without any animation
         base["parts"][1]["anims"] = ["dashcam"]
         base["parts"][1]["caption"] = "LIKE A DASHCAM"
-        off = render.render({**base, "captions": False, "badges": False}, self.dir / "an_off", "r", lambda *a: None, synth=with_marks)
+        off = render.render({**plain, "captions": False, "badges": False}, self.dir / "an_off", "r", lambda *a: None, synth=with_marks)
         on = render.render(base, self.dir / "an_on", "r", lambda *a: None, synth=with_marks)
         self.assertAlmostEqual(off["seconds"], on["seconds"], delta=0.3)
 
