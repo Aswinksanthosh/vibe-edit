@@ -19,7 +19,8 @@ export const VOICE_LABELS = {
 }
 /** Not a voice: keep the video's own voice and caption it from its transcript. */
 export const OWN_VOICE = 'original'
-export const DEFAULTS = { voice: 'am_michael', speed: 1.0, sound: 'off', reframe: 'fit', captions: 'on', title: '', zoom: 'off', music: 'off' }
+// The owner's own style (see STYLE.md): a little faster, spicy captions, slow zoom, chill music.
+export const DEFAULTS = { voice: 'am_michael', speed: 1.05, sound: 'off', reframe: 'fit', captions: 'spicy', title: '', zoom: 'slow', music: 'chill' }
 const MAX_PARTS = 30
 const MAX_RANGES = 120
 const MAX_LINE = 400

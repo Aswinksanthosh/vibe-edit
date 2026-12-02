@@ -11,6 +11,7 @@ The owner uses the Claude Pro plan and wants to spend as few tokens as possible.
 - **History stays on the laptop, never in GitHub** (owner's rule): downloaded videos, transcripts and reports live in `out/` (git-ignored), settings and phone keys in `%USERPROFILE%\\.vibeedit`. Never commit `out/`, `raw/` (uploaded videos), cookies or anything from them; never add a feature that uploads them. The ONE exception, decided by the owner: **Sync from another laptop** (`phone/src/sync.mjs`) copies projects/reports/exports DIRECTLY between the owner's own laptops over Tailscale (never GitHub, never an outside server).
 - YouTube links use the video's own captions when it has them (fast, free; `--whisper` forces Whisper). Instagram and TikTok have no public transcript, so Whisper runs on the laptop.
 - Ask the owner short questions before building anything big; they prefer a back-and-forth over long guesses.
+- Writing a plan, script or captions for the owner: follow `STYLE.md` (their style and the facts about their setup). The page's default options come from it (`DEFAULTS` in `phone/src/plan.mjs`, `selected` in `phone/web/index.html`).
 
 Code: `vibe.py` (one file, standard library + yt-dlp + faster-whisper). Tests: `python -m unittest discover -s tests`.
 

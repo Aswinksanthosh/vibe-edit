@@ -41,7 +41,7 @@ describe('reading the plan', () => {
     assert.deepEqual(plan.parts[1].ranges.map((r) => [r.name, r.start, r.end]), [['87198.mp4', 4, 20], ['87198.mp4', 80, 102]], 'a second range without a video keeps the previous video')
     assert.deepEqual(plan.parts[3].ranges.map((r) => r.name), ['87199.mp4', '87204.mp4'], 'two ranges, two videos')
     assert.equal(plan.parts[2].ranges.length, 2)
-    assert.deepEqual([plan.voice, plan.speed, plan.sound, plan.reframe], [DEFAULTS.voice, 1, 'off', 'fit'])
+    assert.deepEqual([plan.voice, plan.speed, plan.sound, plan.reframe], [DEFAULTS.voice, DEFAULTS.speed, 'off', 'fit'])
     assert.deepEqual([plan.captions, plan.badges, plan.title], [true, true, ''], 'captions and step numbers are on by default')
   })
   test('"Video 3", "#3" and the file name all work, with or without the extension', () => {
@@ -115,7 +115,8 @@ describe('reading the plan', () => {
     const row = '| Video 1 0:00-0:05 | hi |'
     assert.equal(parsePlan(row, videos, { captions: 'spicy' }).plan.captionStyle, 'spicy')
     assert.equal(parsePlan('captions: spicy\n' + row, videos).plan.captionStyle, 'spicy')
-    assert.equal(parsePlan(row, videos).plan.captionStyle, 'classic')
+    assert.equal(parsePlan(row, videos).plan.captionStyle, 'spicy', "the owner's style is the default (STYLE.md)")
+    assert.equal(parsePlan('captions: on\n' + row, videos).plan.captionStyle, 'classic')
     assert.equal(parsePlan('captions: off\n' + row, videos).plan.captions, false)
   })
   test('a 4th column is the part\'s own on-screen caption; key words captions can be chosen', () => {
@@ -126,7 +127,9 @@ describe('reading the plan', () => {
   test('zoom and music can be set on the page or in the plan, only to real values', () => {
     const row = '| Video 1 0:00-0:05 | hi |'
     const d = parsePlan(row, videos).plan
-    assert.deepEqual([d.zoom, d.music], ['off', 'off'])
+    assert.deepEqual([d.zoom, d.music], ['slow', 'chill'], "the owner's style is the default (STYLE.md)")
+    const off = parsePlan('zoom: off\nmusic: off\n' + row, videos).plan
+    assert.deepEqual([off.zoom, off.music], ['off', 'off'])
     const p = parsePlan('zoom: punch\nmusic: chill\n' + row, videos).plan
     assert.deepEqual([p.zoom, p.music], ['punch', 'chill'])
     assert.deepEqual([parsePlan(row, videos, { zoom: 'slow', music: 'upbeat' }).plan.zoom, parsePlan(row, videos, { zoom: 'slow', music: 'upbeat' }).plan.music], ['slow', 'upbeat'])
