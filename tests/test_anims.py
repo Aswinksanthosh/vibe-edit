@@ -82,6 +82,14 @@ class Animations(unittest.TestCase):
         ys = [int(m.group(1)) for l in ev for m in [re.search(r"\\pos\(\d+,(\d+)\)", l)] if m]
         self.assertTrue(ys and max(ys) < H * 0.5, "nothing is drawn in the lower half")
 
+    def test_two_small_icons_in_one_part_take_turns(self):
+        st: dict = {}
+        w = words(("upload", 12.0), ("delete", 12.8))
+        first = times(anims.events("upload", 10.0, 22.0, (W, H), w, state=st))
+        second = times(anims.events("delete", 10.0, 22.0, (W, H), w, state=st))
+        self.assertLessEqual(max(b for _, b in first), min(a for a, _ in second) + 1e-6, "the delete icon waits for the upload icon to finish")
+        self.assertEqual(anims.events("delete", 10.0, 12.0, (W, H), [], state={"after": 11.9}), [], "no room left in a short part: nothing is drawn")
+
     def test_the_build_asks_the_parts_for_their_animations(self):
         parts = [{"label": "1. A", "start": 0, "end": 8, "marks": [{"text": "Save it now.", "start": 0, "end": 3}], "anims": ["save"]}, {"label": "2. B", "start": 8, "end": 12, "marks": []}]
         ass = c.build_ass(parts, (W, H))

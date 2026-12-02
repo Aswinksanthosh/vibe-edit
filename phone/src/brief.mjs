@@ -47,6 +47,7 @@ export function buildBrief({ projectName, formatText = '', videos, goal = '' }) 
     '   | Hook | Video 4 0:41-1:10 | My rule: I never touch the keyboard. |',
     '   | One | Video 3 0:04-0:20 + 1:20-1:42 | I turn my laptop on from my phone. |',
     '   "Video N" is the number below. The voice-over lines are clear, natural English (one or two short sentences each).',
+    '   Optional: a 4th column with a short loud caption (2-5 words). Extras in the video cell: "+ Shot 2" (a screenshot, landscape only) and "+ Anim dashcam" (also flow, pull, rec, save, upload, delete). Option lines above the table: captions: spicy | capcut, zoom: slow, music: chill, speed: 1.05, shape: vertical | horizontal.',
     '',
   ]
   const parts = list.map((v, i) => `## Video ${i + 1}: ${v.name}\n${v.text ? cleanReport(v.text) : '(not analysed yet)'}\n`)

@@ -223,7 +223,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         lines += step_bar(parts, size, total, steps, title_h, top_margin)
     from anims import events as anim_events
     for p in parts:
+        state: dict = {}  # shared by the animations of one part, so its small icons take turns
         for name in p.get("anims", []):
-            lines += anim_events(name, p["start"], p["end"], size, words_with_times(p.get("marks", []), p["start"]), bool(p.get("side")), layout)
+            lines += anim_events(name, p["start"], p["end"], size, words_with_times(p.get("marks", []), p["start"]), bool(p.get("side")), layout, state)
     lines += tap_lines(taps or [])
     return head + "\n".join(lines) + "\n"

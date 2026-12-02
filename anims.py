@@ -225,12 +225,16 @@ SINGLE = {"rec": ("rec", "REC", ("record", "recording", "replay")), "save": ("sa
           "upload": ("upload", "UPLOADED", ("upload", "uploads")), "delete": ("delete", "DELETED", ("delete", "deleted"))}
 
 
-def single(kind: str, s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "") -> list[str]:
+def single(kind: str, s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "", state: dict | None = None) -> list[str]:
     """One icon with a small animation (a blinking REC dot, a saved tick, an upload bounce, a trash shake), shown for about two and a half seconds."""
     name, label, keys = SINGLE[kind]
     cx, cy, zw, zh = zone(w, h, side, layout)
-    t = max(s + 0.2, min(_word_time(words, keys, s + 0.4), e - 1.0))
+    state = state if state is not None else {}
+    t = max(s + 0.2, min(_word_time(words, keys, s + 0.4), e - 1.0), state.get("after", 0.0))  # two icons in one part never sit on top of each other
+    if t > e - 0.8:
+        return []
     b = min(e - 0.05, t + 2.6)
+    state["after"] = b + 0.1
     size = zh * 0.5
     ix = cx - size * 0.9
     out: list[str] = []
@@ -253,7 +257,7 @@ def single(kind: str, s: float, e: float, w: int, h: int, words: list[dict], sid
     return out
 
 
-def events(name: str, s: float, e: float, size: tuple[int, int], words: list[dict], side: bool = False, layout: str = "") -> list[str]:
+def events(name: str, s: float, e: float, size: tuple[int, int], words: list[dict], side: bool = False, layout: str = "", state: dict | None = None) -> list[str]:
     w, h = size
     if e - s < 1.2:
         return []
@@ -264,7 +268,7 @@ def events(name: str, s: float, e: float, size: tuple[int, int], words: list[dic
     if name == "pull":
         return pull(s, e, w, h, words, side, layout)
     if name in SINGLE:
-        return single(name, s, e, w, h, words, side, layout)
+        return single(name, s, e, w, h, words, side, layout, state)
     return []
 
 
