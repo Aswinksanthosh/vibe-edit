@@ -27,6 +27,7 @@ import { buildBrief, cleanReport, reportKey } from './brief.mjs'
 import { iconText, makeIcon } from './icon.mjs'
 import { readLaptop } from './laptop.mjs'
 import { themeCss } from './themes.mjs'
+import { MAX_ZIP, readZip } from './zip.mjs'
 import { OWN_VOICE, VOICES, VOICE_LABELS, parsePlan, slug } from './plan.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
@@ -57,6 +58,7 @@ const HEADERS = {
 const MAX_BODY = 4096
 const MAX_PLAN_BODY = 65536 // a pasted plan (up to 30 parts) is bigger than other requests
 const MAX_PIECE = 16 * 1024 * 1024 + 1024
+const zipOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 const send = (res, status, body, type = 'application/json; charset=utf-8') => {
   res.writeHead(status, { 'Content-Type': type, ...HEADERS, ...(res.vibeCsp ? { 'Content-Security-Policy': res.vibeCsp } : {}) })
@@ -64,10 +66,10 @@ const send = (res, status, body, type = 'application/json; charset=utf-8') => {
 }
 
 /** The raw bytes of one upload piece (needs a Content-Length so a cut connection can never leave half a piece). */
-function readPiece(req) {
+function readPiece(req, max = MAX_PIECE) {
   return new Promise((resolve, reject) => {
     const len = Number(req.headers['content-length'])
-    if (!Number.isInteger(len) || len <= 0 || len > MAX_PIECE) return reject(new Error('Bad piece size.'))
+    if (!Number.isInteger(len) || len <= 0 || len > max) return reject(new Error('Bad piece size.'))
     let size = 0
     const chunks = []
     req.on('data', (c) => {
@@ -211,11 +213,29 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, sync = null
         if (!who.ok) return send(res, who.status, { error: who.error })
         const pr = projects?.get(String(url.searchParams.get('project') ?? ''))
         if (!pr) return send(res, 400, { error: 'Open a project first.' })
+        const zipUp = url.searchParams.get('zip') === '1' // one zip with many pictures: the owner downloads once and adds all at once
         let buf
         try {
-          buf = await readPiece(req)
+          buf = await readPiece(req, zipUp ? MAX_ZIP + 1024 : MAX_PIECE)
         } catch (e) {
           return send(res, 400, { error: e.message })
+        }
+        if (zipUp) {
+          let entries
+          try {
+            entries = readZip(buf).sort((a, b) => zipOrder.compare(a.name, b.name))
+          } catch (e) {
+            return send(res, 400, { error: e.message })
+          }
+          let added = 0
+          let skipped = 0
+          for (const en of entries) {
+            const r = shots.add(en.data, en.name, pr.id)
+            if (r.error) skipped++
+            else added++
+          }
+          log(`screenshots from a zip: ${added} added, ${skipped} skipped\n`)
+          return added ? send(res, 200, { added, skipped }) : send(res, 400, { error: 'There are no PNG, JPG or WEBP pictures in that zip.' })
         }
         const r = shots.add(buf, url.searchParams.get('name'), pr.id)
         log(r.error ? `screenshot refused: ${r.error}\n` : `screenshot added ${r.id}\n`)

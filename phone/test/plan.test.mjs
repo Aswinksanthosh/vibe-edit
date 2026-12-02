@@ -136,6 +136,15 @@ describe('reading the plan', () => {
     assert.match(parsePlan('zoom: wild\n' + row, videos).errors[0], /zoom must be/)
     assert.match(parsePlan('music: metal\n' + row, videos).errors[0], /music must be/)
   })
+  test('a part can ask for an explainer animation: fixed names only, at most three, with aliases', () => {
+    const row = (src) => `| Video 1 0:00-0:05 + ${src} | hi |`
+    assert.deepEqual(parsePlan(row('Anim dashcam'), videos).plan.parts[0].anims, ['dashcam'])
+    assert.deepEqual(parsePlan(row('Anim record + animation Update + anim dashcam'), videos).plan.parts[0].anims, ['rec', 'pull', 'dashcam'])
+    assert.deepEqual(parsePlan('| Video 1 0:00-0:05 | hi |', videos).plan.parts[0].anims, [])
+    assert.match(parsePlan(row('Anim wobble'), videos).errors[0], /do not know the animation "wobble"/)
+    assert.match(parsePlan(row('Anim rec + Anim save + Anim upload + Anim delete'), videos).errors[0], /at most 3/)
+    assert.deepEqual(parsePlan(row('Anim rec + Anim rec'), videos).plan.parts[0].anims, ['rec'], 'the same animation twice counts once')
+  })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]
     assert.match(parsePlan('| clip 0:00-0:05 | hi |', vs).errors[0], /more than one video/)

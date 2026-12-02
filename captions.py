@@ -116,6 +116,20 @@ def tap_lines(taps: list[dict]) -> list[str]:
     return out
 
 
+def wrap_banner(text: str, max_chars: int) -> str:
+    """Breaks a highlighted caption into lines that fit the frame (the ASS file does not wrap by itself)."""
+    lines: list[str] = []
+    cur = ""
+    for word in text.split():
+        if cur and len(cur) + 1 + len(word) > max_chars:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = f"{cur} {word}".strip()
+    lines.append(cur)
+    return "\\N".join(lines)
+
+
 def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", captions: bool = True, badges: bool = True, style: str = "classic", taps: list[dict] | None = None) -> str:
     """parts: [{label, start, end, marks}] with times in the final video (seconds). style: "classic" or "spicy" (bigger, one or two words at a
     time, each word pops in a new colour, and words like never/free/hours/numbers are shown in loud red)."""
@@ -126,7 +140,9 @@ def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", caption
     cap_size = int(min(w, h) * (0.17 if keywords else 0.135 if spicy else 0.105))  # sized by the short side, so a wide frame does not get giant letters
     cap_margin = int(h * (0.30 if vertical else 0.14))
     top_margin = int(h * (0.10 if vertical else 0.06))
-    badge_margin = top_margin + (int(cap_size * 1.35) if title else 0)  # below the title, not behind it
+    hi_size = int(cap_size * 0.78)
+    hi_margin = int(h * (0.23 if vertical else 0.17))
+    hi_chars = max(8, int(w * 0.80 / (hi_size * 0.45)))  # how many letters fit on one line of the highlighted caption
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {w}
@@ -137,7 +153,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,{FONT},{cap_size},{WHITE},{WHITE},&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,{max(8, cap_size // 9) if spicy else max(6, cap_size // 14)},{5 if spicy else 2},2,40,40,{cap_margin},1
-Style: Badge,{FONT},{int(cap_size * 0.55)},&H00101010,&H00101010,{ORANGE},&H00000000,0,0,0,0,100,100,2,0,3,14,0,8,40,40,{top_margin},1
+Style: Hi,{FONT},{hi_size},&H00101010,&H00101010,{YELLOW},&H00000000,0,0,0,0,100,100,1,0,3,{max(10, hi_size // 7)},0,8,40,40,{hi_margin},1
 Style: Title,{FONT},{int(cap_size * 1.05)},{YELLOW},{YELLOW},&H00000000,&H80000000,0,0,0,0,100,100,2,0,1,{max(8, cap_size // 10)},3,8,40,40,{top_margin},1
 
 [Events]
@@ -149,16 +165,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for i, p in enumerate(parts):
         if title and i == 0:
             lines.append(f"Dialogue: 2,{ass_time(p['start'])},{ass_time(p['end'])},Title,,0,0,0,,{{\\fad(120,250)\\fscx125\\fscy125\\t(0,160,\\fscx100\\fscy100)}}{safe(title).upper()}")
-        if badges and steps[i]:
-            mv = badge_margin if (title and i == 0) else 0  # under the title while the title is up (0 = the style's own margin)
-            lines.append(f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,{mv},,{{\\fad(100,100)}}STEP {steps[i]}/{total}" if total > 1 else f"Dialogue: 1,{ass_time(p['start'])},{ass_time(p['end'])},Badge,,0,0,{mv},,STEP {steps[i]}")
         if not captions:
             continue
         own_text = safe(p.get("caption", "")).upper()
-        if own_text:  # the owner's own words for this part: shown instead of the spoken words
-            end = min(p["end"], p["start"] + 4.0)
-            lines.append(f"Dialogue: 0,{ass_time(p['start'] + 0.2)},{ass_time(end)},Cap,,0,0,0,,{{\\fad(80,200)\\fscx70\\fscy70\\t(0,140,\\fscx100\\fscy100)\\c{YELLOW}}}{own_text}")
-            continue
+        if own_text:  # the owner's own words for this part: a highlighted banner near the top; the spoken words are still captioned below
+            end = min(p["end"] - 0.05, p["start"] + 3.6)
+            lines.append(f"Dialogue: 2,{ass_time(p['start'] + 0.25)},{ass_time(end)},Hi,,0,0,0,,{{\\fad(80,220)\\fscx70\\fscy70\\t(0,140,\\fscx106\\fscy106)\\t(140,260,\\fscx100\\fscy100)}}{wrap_banner(own_text, hi_chars)}")
         if keywords:
             for ki, kw in enumerate(key_words(words_with_times(p.get("marks", []), p["start"]))):
                 colour = RED if is_punch(kw["text"]) else SPICY_COLOURS[ki % len(SPICY_COLOURS)]
@@ -186,5 +198,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 shown = " ".join((f"{{\\c{YELLOW}}}{safe(x['text']).upper()}{{\\c{WHITE}}}" if k == j else safe(x["text"]).upper()) for k, x in enumerate(chunk))
                 pop = "{\\fscx108\\fscy108\\t(0,90,\\fscx100\\fscy100)}" if j == 0 else ""
             lines.append(f"Dialogue: 0,{ass_time(cur['start'])},{ass_time(end)},Cap,,0,0,0,,{pop}{shown}")
+    if badges:
+        from anims import step_bar
+        lines += step_bar(parts, size, total, steps, bool(title), top_margin)
+    from anims import events as anim_events
+    for p in parts:
+        for name in p.get("anims", []):
+            lines += anim_events(name, p["start"], p["end"], size, words_with_times(p.get("marks", []), p["start"]), bool(p.get("side")))
     lines += tap_lines(taps or [])
     return head + "\n".join(lines) + "\n"

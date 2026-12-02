@@ -370,6 +370,30 @@ class Rendering(unittest.TestCase):
         badge_zone = "460:150:310:170"  # where the small "STEP 1/2" box is
         self.assertGreater(np.abs(region(plain["file"], t_badge, badge_zone) - region(loud["file"], t_badge, badge_zone)).mean(), 8, "the step badge")
 
+    def test_the_step_bar_and_the_explainer_animations_are_burned_in(self):
+        def with_marks(text, voice_id, speed, progress):
+            samples, sr = fake_synth(text, voice_id, speed, progress)
+            return samples, sr, [{"text": text, "start": 0.0, "end": len(samples) / sr}]
+
+        base = self.plan()
+        base["parts"][1]["label"] = "1. Two ranges"
+        base["parts"][1]["anims"] = ["dashcam"]
+        base["parts"][1]["caption"] = "LIKE A DASHCAM"
+        off = render.render({**base, "captions": False, "badges": False}, self.dir / "an_off", "r", lambda *a: None, synth=with_marks)
+        on = render.render(base, self.dir / "an_on", "r", lambda *a: None, synth=with_marks)
+        self.assertAlmostEqual(off["seconds"], on["seconds"], delta=0.3)
+
+        def region(path, t, crop):
+            r = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-vf", f"crop={crop},scale=64:-1,format=gray", "-f", "rawvideo", "-"], capture_output=True)
+            return np.frombuffer(r.stdout, dtype=np.uint8).astype(float)
+
+        t = on["parts"][0]["slot_seconds"] + 1.2  # inside part 2
+        w, h = 1080, 1920
+        bar_zone = f"{w}:260:0:140"  # the step bar and its number at the top
+        dash_zone = f"{int(w * 0.9)}:{int(h * 0.2)}:{int(w * 0.05)}:{int(h * 0.725)}"  # the dashcam panel at the bottom
+        self.assertGreater(np.abs(region(off["file"], t, bar_zone) - region(on["file"], t, bar_zone)).mean(), 2, "the step bar")
+        self.assertGreater(np.abs(region(off["file"], t, dash_zone) - region(on["file"], t, dash_zone)).mean(), 6, "the dashcam panel")
+
     def test_an_empty_plan_is_refused(self):
         with self.assertRaises(render.RenderError):
             render.render(self.plan(parts=[]), self.dir / "none", "r", lambda *a: None, synth=fake_synth)

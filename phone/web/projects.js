@@ -497,12 +497,24 @@ async function loadShots() {
   }
   const box = $('shotlist')
   box.replaceChildren()
+  $('shotcount').textContent = list.length ? `${list.length} picture${list.length === 1 ? '' : 's'}` : ''
   for (const s of list) {
-    const row = document.createElement('div')
-    row.className = 'rep-row planline'
+    const card = document.createElement('div')
+    card.className = 'shotcard'
+    const img = document.createElement('img')
+    img.alt = `Shot ${s.number}: ${s.name}`
+    img.loading = 'lazy'
+    img.src = `/shot/${s.id}?k=${encodeURIComponent(key)}`
+    img.addEventListener('click', () => openPicker(s))
     const info = document.createElement('div')
-    info.className = 'file-info'
-    info.textContent = `Shot ${s.number} · ${s.name}`
+    info.className = 'shotname'
+    const num = document.createElement('b')
+    num.textContent = `Shot ${s.number}`
+    const nm = document.createElement('span')
+    nm.textContent = s.name || '(no name)'
+    info.append(num, nm)
+    const row = document.createElement('div')
+    row.className = 'row'
     const copy = document.createElement('button')
     copy.type = 'button'
     copy.className = 'small'
@@ -521,13 +533,9 @@ async function loadShots() {
       await api('/api/shots/delete', { id: s.id }).catch(() => {})
       loadShots()
     })
-    const tap = document.createElement('button')
-    tap.type = 'button'
-    tap.className = 'small'
-    tap.textContent = 'Taps'
-    tap.addEventListener('click', () => openPicker(s))
-    row.append(info, tap, copy, del)
-    box.append(row)
+    row.append(copy, del)
+    card.append(img, info, row)
+    box.append(card)
   }
 }
 
@@ -599,20 +607,23 @@ $('shotadd').addEventListener('click', () => $('shotfile').click())
 $('shotfile').addEventListener('change', async () => {
   const files = [...$('shotfile').files]
   $('shotfile').value = ''
+  let added = 0
   for (const f of files) {
     $('shotinfo').className = 'hint small-hint'
     $('shotinfo').textContent = `Adding ${f.name}...`
     try {
-      const res = await fetch(`/upload/shot?project=${encodeURIComponent(cur.id)}&name=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/octet-stream' }, body: f })
+      const isZip = /\.zip$/i.test(f.name)
+      const res = await fetch(`/upload/shot?project=${encodeURIComponent(cur.id)}&name=${encodeURIComponent(f.name)}${isZip ? '&zip=1' : ''}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/octet-stream' }, body: f })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || `Error ${res.status}`)
+      added += data.added ?? 1
     } catch (err) {
       $('shotinfo').className = 'hint small-hint bad'
       $('shotinfo').textContent = err.message === 'Failed to fetch' ? 'The laptop did not answer. Check that it is on and try again.' : `${f.name}: ${err.message}`
       return
     }
   }
-  $('shotinfo').textContent = files.length > 1 ? `${files.length} screenshots added.` : 'Screenshot added.'
+  $('shotinfo').textContent = added === 1 ? 'Screenshot added.' : `${added} screenshots added.`
   loadShots()
 })
 

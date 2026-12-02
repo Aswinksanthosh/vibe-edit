@@ -69,18 +69,21 @@ class Basics(unittest.TestCase):
 class Ass(unittest.TestCase):
     def test_file_has_the_sections_the_size_and_the_font(self):
         a = c.build_ass(parts(), (1080, 1920), title="Zero keyboard")
-        for must in ("[Script Info]", "PlayResX: 1080", "PlayResY: 1920", "[V4+ Styles]", "Style: Cap,Anton,", "Style: Badge,Anton,", "Style: Title,Anton,", "[Events]"):
+        for must in ("[Script Info]", "PlayResX: 1080", "PlayResY: 1920", "[V4+ Styles]", "Style: Cap,Anton,", "Style: Hi,Anton,", "Style: Title,Anton,", "[Events]"):
             self.assertIn(must, a)
 
-    def test_title_only_in_the_first_part_badges_only_on_numbered_parts(self):
-        d = dialogues(c.build_ass(parts(), (1080, 1920), title="Zero keyboard"))
+    def test_title_only_in_the_first_part_the_step_bar_starts_at_the_first_numbered_part(self):
+        a = c.build_ass(parts(), (1080, 1920), title="Zero keyboard")
+        d = dialogues(a)
         titles = [x for x in d if x[2] == "Title"]
-        badges = [x for x in d if x[2] == "Badge"]
         self.assertEqual(len(titles), 1)
         self.assertEqual((titles[0][0], titles[0][1]), (0.0, 6.35))
         self.assertIn("ZERO KEYBOARD", titles[0][3])
-        self.assertEqual([re.sub(r"\{.*?\}", "", b[3]) for b in badges], ["STEP 1/2", "STEP 2/2"])
-        self.assertEqual([(b[0], b[1]) for b in badges], [(6.35, 10.0), (10.0, 14.0)])
+        plain = lambda s: re.sub(r"\{.*?\}", "", s)
+        bubbles = [(x[0], x[1], plain(x[3])) for x in dialogues(a, layer=3) if re.fullmatch(r"\d", plain(x[3]))]
+        self.assertEqual(bubbles, [(6.35, 10.0, "1"), (10.0, 14.0, "2")], "a numbered bubble per step, none on the unnumbered hook")
+        segments = dialogues(a, layer=1)
+        self.assertEqual(len(segments), 6, "2 numbered parts x (a dim and a gold segment for the step that just began, or two ready ones) + the segment that fills up on each change")
 
     def test_one_caption_at_a_time_never_overlapping(self):
         d = sorted(dialogues(c.build_ass(parts(), (1080, 1920)), layer=0))
@@ -101,11 +104,12 @@ class Ass(unittest.TestCase):
         a = c.build_ass(p, (1080, 1920), title="{\\fs500}Title")
         self.assertNotIn("fs999", a.replace("/fs999", ""))
         self.assertNotIn("fs500", a.replace("/fs500", ""))
-        self.assertNotIn("\\an5", a)
+        self.assertNotIn("{\\an5}", a)
 
     def test_switches_and_shapes(self):
         self.assertEqual(dialogues(c.build_ass(parts(), (1080, 1920), captions=False), layer=0), [])
-        self.assertEqual([x for x in dialogues(c.build_ass(parts(), (1080, 1920), badges=False)) if x[2] == "Badge"], [])
+        self.assertEqual(dialogues(c.build_ass(parts(), (1080, 1920), badges=False), layer=1), [])
+        self.assertGreater(len(dialogues(c.build_ass(parts(), (1080, 1920)), layer=1)), 0)
         v = c.build_ass(parts(), (1080, 1920))
         hz = c.build_ass(parts(), (1920, 1080))
         self.assertNotEqual(re.search(r"Style: Cap,.*", v).group(0), re.search(r"Style: Cap,.*", hz).group(0))
@@ -119,11 +123,10 @@ if __name__ == "__main__":
 
 
 class SpicyAndBadge(unittest.TestCase):
-    def test_the_step_badge_sits_below_the_title(self):
+    def test_the_step_bar_sits_below_the_title(self):
         p = [{"label": "1. A", "start": 0, "end": 4, "marks": [{"text": "Hi there friend", "start": 0, "end": 3}]}]
-        margin = lambda a: int(re.search(r"Dialogue: 1,[^,]*,[^,]*,Badge,,0,0,(\d+),", a).group(1))
-        self.assertGreater(margin(c.build_ass(p, (1080, 1920), title="T")), 0)
-        self.assertEqual(margin(c.build_ass(p, (1080, 1920))), 0)
+        y = lambda a: int(re.search(r"Dialogue: 1,[^,]*,[^,]*,Cap,,0,0,0,,\{\\an7\\pos\(\d+,(\d+)\)", a).group(1))
+        self.assertGreater(y(c.build_ass(p, (1080, 1920), title="T")), y(c.build_ass(p, (1080, 1920))))
 
     def test_spicy_captions_are_bigger_two_words_at_most_and_punch_words_are_red(self):
         p = [{"label": "", "start": 0, "end": 4, "marks": [{"text": "I never touch my keyboard for 3 hours", "start": 0, "end": 3}]}]
@@ -153,12 +156,20 @@ class KeyWordsAndOwnCaption(unittest.TestCase):
         for a, b in zip(shown, shown[1:]):
             self.assertEqual(len(a.split()), 1)
 
-    def test_the_owners_own_caption_replaces_the_spoken_words_for_that_part(self):
+    def test_the_owners_own_caption_is_a_highlighted_banner_and_the_spoken_words_are_still_captioned(self):
         p = [{"label": "", "start": 0, "end": 6, "marks": self.marks, "caption": "No keyboard. Ever."}]
         for style in ("classic", "spicy", "keywords"):
             ass = c.build_ass(p, (1080, 1920), style=style)
-            body = [l for l in ass.splitlines() if l.startswith("Dialogue: 0")]
-            self.assertEqual(len(body), 1, style)
-            self.assertIn("NO KEYBOARD. EVER.", body[0])
+            banner = [l for l in ass.splitlines() if l.startswith("Dialogue: 2") and ",Hi," in l]
+            self.assertEqual(len(banner), 1, style)
+            self.assertIn("NO KEYBOARD. EVER.", banner[0].replace("\\N", " "))
+            self.assertGreaterEqual(len([l for l in ass.splitlines() if l.startswith("Dialogue: 0")]), 1, f"{style}: the spoken words are shown as well")
         hostile = c.build_ass([{**p[0], "caption": "{\\fs500}boo"}], (1080, 1920))
         self.assertNotIn("\\fs500", hostile)
+
+    def test_a_long_highlighted_caption_is_broken_into_lines_that_fit(self):
+        lines = c.wrap_banner("ONE BUTTON. THEN YOUR PHONE TAKES OVER.", 14).split("\\N")
+        self.assertGreater(len(lines), 2)
+        self.assertTrue(all(len(x) <= 14 for x in lines), lines)
+        self.assertEqual(" ".join(lines), "ONE BUTTON. THEN YOUR PHONE TAKES OVER.")
+        self.assertEqual(c.wrap_banner("HI", 14), "HI")

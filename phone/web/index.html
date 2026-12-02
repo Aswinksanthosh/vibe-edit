@@ -206,7 +206,9 @@
         <summary><h3 class="inner">Screenshots for the side</h3></summary>
       <p class="hint small-hint">Add pictures from your phone (for example your remote page). In a landscape (16:9) video they show at the right side of a part: in the plan write the part's video, then <b>+ Shot 1</b>. Two or more shots in one part take turns.</p>
       <button id="shotadd" type="button" class="primary wide">Add screenshots</button>
-      <div id="shotlist"></div>
+      <p class="hint small-hint">Pick many pictures at once, or one <b>.zip</b> with all of them (the laptop opens it). Tap a picture to set tap points.</p>
+      <p id="shotcount" class="hint small-hint"></p>
+      <div id="shotlist" class="shotgrid"></div>
       <div id="shotpick" hidden></div>
       <p id="shotinfo" class="hint small-hint"></p>
       </details>
@@ -247,7 +249,7 @@
   <div id="vexports"></div>
 </div>
 
-<input id="shotfile" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple hidden>
+<input id="shotfile" type="file" accept="image/png,image/jpeg,image/webp,application/zip,.png,.jpg,.jpeg,.webp,.zip" multiple hidden>
 <input id="vfile" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.3gp,.avi" multiple hidden>
 <script src="app.js"></script>
 <script src="upload.js"></script>

@@ -360,7 +360,7 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         taps = tap_events(parts, starts, targets, all_marks, w, h)
         burn = use_captions or use_badges or bool(title) or bool(taps)
         if burn:
-            timed = [{"label": parts[i].get("label", ""), "start": starts[i], "end": starts[i] + targets[i], "marks": all_marks[i], "caption": parts[i].get("caption", "")} for i in range(len(parts))]
+            timed = [{"label": parts[i].get("label", ""), "start": starts[i], "end": starts[i] + targets[i], "marks": all_marks[i], "caption": parts[i].get("caption", ""), "anims": parts[i].get("anims", []), "side": bool(parts[i].get("shots"))} for i in range(len(parts))]
             (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges, style=str(plan.get("captionStyle", "classic")), taps=taps), encoding="utf-8")
             fonts = work / "fonts"
             fonts.mkdir()

@@ -125,3 +125,11 @@ audio.player-audio { width:100%; margin-top:10px; }
 #vout { margin:0; }
 #vout.collapsed { max-height:8.6em; overflow:hidden; -webkit-mask-image:linear-gradient(#000 65%, transparent); mask-image:linear-gradient(#000 65%, transparent); }
 #vout:not(.collapsed) { max-height:55vh; overflow:auto; }
+.shotgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; margin:8px 0; }
+.shotcard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px; display:flex; flex-direction:column; gap:6px; min-width:0; }
+.shotcard img { display:block; width:100%; height:190px; object-fit:cover; object-position:top; border-radius:6px; background:#000; cursor:pointer; }
+.shotname { display:flex; flex-direction:column; font-size:.8rem; overflow-wrap:anywhere; }
+.shotname b { color:var(--accent); font-size:.9rem; }
+.shotname span { color:var(--dim); }
+.shotcard .row { margin:0; }
+

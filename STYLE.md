@@ -14,6 +14,12 @@ Claude: read this before writing a plan, a script or captions for the owner. It 
 - Voice line at most 400 letters; make the voice about 75% as long as the clip so the video is sped up only about 1.0-1.5x (about 2.75 words per second at speed 1.05).
 - Screenshots (`+ Shot N`, several per part are shown one after another) only with `shape: horizontal`; otherwise `shape: vertical`. No tap animations unless the owner asks.
 
+## Animations the owner asked for (use them)
+- Numbered part labels ("1. Start") make the step progress bar with the sliding number: use one label number per step.
+- The part's 4th column is the highlighted banner; the spoken words are always captioned.
+- `+ Anim dashcam` on the part that explains instant replay (second progress bar: the last minute lights up when the paddle is pressed and becomes a saved clip; it says it is NVIDIA only). Say it in the voice too: NVIDIA's instant replay only works on NVIDIA graphics cards.
+- `+ Anim flow` on the recap (play, record, save, upload, delete: say those words in that order), `+ Anim pull` on the update button part, `+ Anim rec` / `save` / `upload` / `delete` for the moment the voice says it.
+
 ## Facts about the owner's setup (never claim anything else)
 - The laptop cannot be turned on from the phone. The owner presses the power button.
 - The laptop does not switch the TV to HDMI. The owner does that by hand.

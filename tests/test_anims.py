@@ -1,0 +1,107 @@
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import anims  # noqa: E402
+import captions as c  # noqa: E402
+
+W, H = 1080, 1920
+
+
+def words(*items):
+    """[(text, start)] -> the word list the animations are cued from"""
+    return [{"text": t, "start": s, "end": s + 0.3} for t, s in items]
+
+
+def times(lines):
+    out = []
+    for line in lines:
+        m = re.match(r"Dialogue: (\d+),([\d:.]+),([\d:.]+),", line)
+        h, mi, s = m.group(2).split(":")
+        a = int(h) * 3600 + int(mi) * 60 + float(s)
+        h, mi, s = m.group(3).split(":")
+        out.append((a, int(h) * 3600 + int(mi) * 60 + float(s)))
+    return out
+
+
+def text_of(lines):
+    return " ".join(re.sub(r"\{[^}]*\}", "", l.split(",,0,0,0,,", 1)[1]) for l in lines)
+
+
+class Animations(unittest.TestCase):
+    def test_every_animation_stays_inside_its_part_and_draws_something(self):
+        for name in anims.NAMES:
+            ev = anims.events(name, 10.0, 22.0, (W, H), words(("record", 11.0), ("save", 14.0)))
+            self.assertGreater(len(ev), 3, name)
+            for a, b in times(ev):
+                self.assertGreaterEqual(a, 10.0 - 1e-6, name)
+                self.assertLessEqual(b, 22.0 + 1e-6, f"{name} runs past the end of its part")
+                self.assertGreater(b, a, name)
+
+    def test_unknown_names_and_tiny_parts_draw_nothing(self):
+        self.assertEqual(anims.events("wobble", 0, 10, (W, H), []), [])
+        self.assertEqual(anims.events("dashcam", 0, 1.0, (W, H), []), [])
+
+    def test_the_dashcam_press_follows_the_word_save_and_says_it_is_an_nvidia_feature(self):
+        ev = anims.events("dashcam", 0.0, 20.0, (W, H), words(("only", 3.0), ("save", 8.0)))
+        self.assertIn("NVIDIA ONLY", text_of(ev))
+        self.assertIn("LAST 1 MINUTE", text_of(ev))
+        win = [l for l in ev if "\\clip(" in l and ",Cap," in l and "\\t(0,420" in l]
+        self.assertEqual(len(win), 1)
+        self.assertAlmostEqual(times(win)[0][0], 8.0, delta=0.01, msg="the last minute lights up when the voice says save")
+        early = anims.events("dashcam", 0.0, 20.0, (W, H), [])
+        self.assertAlmostEqual(times([l for l in early if "\\t(0,420" in l and "\\clip(" in l])[0][0], 10.0, delta=0.01, msg="without the word it is halfway")
+
+    def test_the_flow_icons_pop_in_on_their_words_in_order(self):
+        ev = anims.events("flow", 0.0, 12.0, (W, H), words(("play", 2.0), ("record", 4.0), ("save", 6.0), ("upload", 8.0), ("delete", 10.0)))
+        starts = sorted({round(times([l])[0][0], 2) for l in ev if "\\t(0,170" in l and "\\1c" + anims.GOLD in l or "\\t(0,170" in l and "\\1c" + anims.RED in l})
+        self.assertEqual(starts, [2.0, 4.0, 6.0, 8.0, 10.0])
+        self.assertEqual(text_of(ev).count("PLAY"), 1)
+        for label in ("RECORD", "SAVE", "UPLOAD", "DELETE"):
+            self.assertIn(label, text_of(ev))
+
+    def test_a_move_replaces_the_position_so_things_really_travel(self):
+        for line in anims.events("pull", 0.0, 10.0, (W, H), []) + anims.events("dashcam", 0.0, 20.0, (W, H), []):
+            self.assertFalse("\\move(" in line and "\\pos(" in line, line)
+
+    def test_wide_and_tall_videos_use_different_zones_and_the_side_panel_narrows_it(self):
+        _, cy_v, _, _ = anims.zone(1080, 1920)
+        _, cy_h, _, _ = anims.zone(1920, 1080)
+        self.assertGreater(cy_v, 1920 / 2)
+        self.assertLess(cy_h, 1080 / 2)
+        self.assertLess(anims.zone(1920, 1080, side=True)[2], anims.zone(1920, 1080)[2])
+
+    def test_the_build_asks_the_parts_for_their_animations(self):
+        parts = [{"label": "1. A", "start": 0, "end": 8, "marks": [{"text": "Save it now.", "start": 0, "end": 3}], "anims": ["save"]}, {"label": "2. B", "start": 8, "end": 12, "marks": []}]
+        ass = c.build_ass(parts, (W, H))
+        self.assertIn("SAVED", ass)
+        self.assertNotIn("SAVED", c.build_ass([{**parts[0], "anims": []}, parts[1]], (W, H)))
+
+    def test_text_in_the_animations_cannot_carry_styling_codes(self):
+        self.assertEqual(text_of([l for l in anims.events("rec", 0, 8, (W, H), []) if "REC" in l]).strip(), "REC")
+
+
+class StepBar(unittest.TestCase):
+    def parts(self):
+        return [{"label": "Hook", "start": 0, "end": 4, "marks": []}, {"label": "1. A", "start": 4, "end": 8, "marks": []}, {"label": "2. B", "start": 8, "end": 12, "marks": []}, {"label": "Extra", "start": 12, "end": 15, "marks": []}, {"label": "3. C", "start": 15, "end": 20, "marks": []}]
+
+    def test_the_bar_starts_at_the_first_step_and_stays_through_unnumbered_parts(self):
+        ass = c.build_ass(self.parts(), (W, H))
+        seg = [l for l in ass.splitlines() if l.startswith("Dialogue: 1,")]
+        spans = sorted({times([l])[0] for l in seg})
+        self.assertEqual(spans[0][0], 4.0, "nothing before the first step")
+        self.assertEqual(spans[-1][1], 20.0)
+        self.assertIn((12.0, 15.0), spans, "the bar stays on the unnumbered part, at the last step")
+
+    def test_a_new_step_slides_the_number_along_the_bar_and_fills_the_segment(self):
+        ass = c.build_ass(self.parts(), (W, H))
+        moves = [l for l in ass.splitlines() if l.startswith("Dialogue: 2,") and "\\move(" in l]
+        self.assertEqual([times([m])[0][0] for m in moves], [8.0, 15.0], "the bubble moves when step 2 and step 3 begin, not at step 1 or on the part between")
+        fills = [l for l in ass.splitlines() if l.startswith("Dialogue: 1,") and "\\t(120,620,\\clip(" in l]
+        self.assertEqual(len(fills), 3, "one filling segment per step")
+
+
+if __name__ == "__main__":
+    unittest.main()
