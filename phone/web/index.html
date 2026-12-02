@@ -122,8 +122,17 @@
       </div>
     </div>
 
+    <div id="vup"></div>
+    <div id="pclips"></div>
+    <div id="pcopy" class="card" hidden>
+      <input id="pgoal" type="text" maxlength="300" autocomplete="off" placeholder="What is this video about? (optional)">
+      <button id="pbrief" type="button" class="primary wide">Copy everything for Claude</button>
+      <p id="pbriefinfo" class="hint small-hint">Copies the reports of all the videos in this project (transcripts, pace, silences) as one text to paste into a Claude chat. Tap a single video to see and copy just its report.</p>
+    </div>
+
     <div id="pplan" class="card" hidden>
-      <h3 class="inner">Make the video</h3>
+      <details class="fold">
+        <summary><h3 class="inner">Make the video</h3></summary>
       <textarea id="plantext" rows="7" spellcheck="false" autocomplete="off" placeholder="Paste Claude's plan here: a table with one row per part:&#10;| Part | Video and time | Voice-over line |"></textarea>
       <div class="row">
         <button id="planpaste" type="button" class="small">Paste</button>
@@ -188,23 +197,18 @@
       </div>
       <button id="planmake" type="button" class="primary wide">Make the video</button>
       <p id="planinfo" class="hint small-hint">With "new AI voice" the laptop speaks each line with a free voice and fits the video to it; with "my own" it keeps the video's sound and captions it from the transcript (analyse the videos first). Then it cuts, joins and exports. It takes a few minutes. The result appears under Graphics, Made by the laptop. The first time it downloads the voice (about 120 MB).</p>
+      </details>
     </div>
 
     <div id="pshots" class="card" hidden>
-      <h3 class="inner">Screenshots for the side</h3>
+      <details class="fold">
+        <summary><h3 class="inner">Screenshots for the side</h3></summary>
       <p class="hint small-hint">Add pictures from your phone (for example your remote page). In a landscape (16:9) video they show at the right side of a part: in the plan write the part's video, then <b>+ Shot 1</b>. Two or more shots in one part take turns.</p>
       <button id="shotadd" type="button" class="primary wide">Add screenshots</button>
       <div id="shotlist"></div>
       <div id="shotpick" hidden></div>
       <p id="shotinfo" class="hint small-hint"></p>
-    </div>
-
-    <div id="vup"></div>
-    <div id="pclips"></div>
-    <div id="pcopy" class="card" hidden>
-      <input id="pgoal" type="text" maxlength="300" autocomplete="off" placeholder="What is this video about? (optional)">
-      <button id="pbrief" type="button" class="primary wide">Copy everything for Claude</button>
-      <p id="pbriefinfo" class="hint small-hint">Copies the reports of all the videos in this project (transcripts, pace, silences) as one text to paste into a Claude chat. Tap a single video to see and copy just its report.</p>
+      </details>
     </div>
 
     <div id="pfoot" class="row">

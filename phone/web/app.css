@@ -96,6 +96,12 @@ h3 { font-size:.95rem; color:var(--dim); margin:18px 0 6px; font-weight:600; }
 #pplan select { flex:1; }
 #planinfo.bad { color:var(--bad); white-space:pre-wrap; }
 h3.inner { margin:0 0 8px; font-size:1rem; color:var(--text); }
+details.fold > summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; }
+details.fold > summary::-webkit-details-marker { display:none; }
+details.fold > summary h3 { margin:0; }
+details.fold > summary::after { content:"Open"; font-size:.85rem; color:var(--dim); }
+details.fold[open] > summary::after { content:"Close"; }
+details.fold[open] > summary { margin-bottom:8px; }
 audio.player-audio { width:100%; margin-top:10px; }
 #planlines { margin:8px 0 0; }
 .planline { margin-bottom:6px; }
