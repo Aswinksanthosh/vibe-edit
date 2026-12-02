@@ -125,9 +125,9 @@ def dashcam(s: float, e: float, w: int, h: int, words: list[dict], side: bool = 
     end = e - 0.1
     out.append(_fill(rect(0, 0, zw, zh), x0, y0, s + 0.1, end, PANEL, "\\1a&H38&\\fad(250,250)", layer=2))
     out.append(_text("Instant replay", x0 + zw * 0.04, y0 + zh * 0.13, zh * 0.13, WHITE, s + 0.2, end, "\\fad(250,250)", an=4))
-    tag_w, tag_h = zw * 0.30, zh * 0.17  # "NVIDIA only": the feature belongs to NVIDIA graphics cards
+    tag_w, tag_h = zw * 0.30, zh * 0.17  # "Needs NVIDIA": NVIDIA's instant replay only works on NVIDIA graphics cards
     out.append(_fill(rect(0, 0, tag_w, tag_h), x0 + zw * 0.96 - tag_w, y0 + zh * 0.05, s + 0.25, end, NV_GREEN, "\\fad(250,250)", layer=3))
-    out.append(_text("NVIDIA only", x0 + zw * 0.96 - tag_w / 2, y0 + zh * 0.05 + tag_h / 2, zh * 0.115, DARK, s + 0.25, end, "\\bord0\\fad(250,250)"))
+    out.append(_text("Needs NVIDIA", x0 + zw * 0.96 - tag_w / 2, y0 + zh * 0.05 + tag_h / 2, zh * 0.115, DARK, s + 0.25, end, "\\bord0\\fad(250,250)"))
     bx, bw, by, bh = x0 + zw * 0.05, zw * 0.90, y0 + zh * 0.47, zh * 0.17
     out.append(_fill(rect(0, 0, bw, bh), bx, by, s + 0.2, end, GREY, "\\fad(250,250)", layer=3))
     t0, t1 = s + 0.5, max(s + 0.9, e - 0.5)

@@ -46,7 +46,7 @@ class Animations(unittest.TestCase):
 
     def test_the_dashcam_press_follows_the_word_save_and_says_it_is_an_nvidia_feature(self):
         ev = anims.events("dashcam", 0.0, 20.0, (W, H), words(("only", 3.0), ("save", 8.0)))
-        self.assertIn("NVIDIA ONLY", text_of(ev))
+        self.assertIn("NEEDS NVIDIA", text_of(ev))
         self.assertIn("LAST 1 MINUTE", text_of(ev))
         win = [l for l in ev if "\\clip(" in l and ",Cap," in l and "\\t(0,420" in l]
         self.assertEqual(len(win), 1)
@@ -67,10 +67,11 @@ class Animations(unittest.TestCase):
             self.assertFalse("\\move(" in line and "\\pos(" in line, line)
 
     def test_wide_and_tall_videos_use_different_zones_and_the_side_panel_narrows_it(self):
-        _, cy_v, _, _ = anims.zone(1080, 1920)
-        _, cy_h, _, _ = anims.zone(1920, 1080)
-        self.assertGreater(cy_v, 1920 / 2)
-        self.assertLess(cy_h, 1080 / 2)
+        _, cy_v, _, zh_v = anims.zone(1080, 1920)
+        _, cy_h, _, zh_h = anims.zone(1920, 1080)
+        self.assertGreater(cy_v - zh_v / 2, 1920 * 0.70, "in a tall video it sits under the captions")
+        self.assertGreater(cy_h - zh_h / 2, 1080 * 0.31, "in a wide video it sits under the highlighted caption")
+        self.assertLess(cy_h + zh_h / 2, 1080 * 0.72, "and above the captions")
         self.assertLess(anims.zone(1920, 1080, side=True)[2], anims.zone(1920, 1080)[2])
 
     def test_the_build_asks_the_parts_for_their_animations(self):
