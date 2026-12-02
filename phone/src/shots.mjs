@@ -37,6 +37,8 @@ export function createShots({ dir, now = Date.now }) {
       .filter((m) => m && existsSync(join(dir, `${m.id}${m.ext}`)))
       .sort((a, b) => a.created - b.created || a.id.localeCompare(b.id))
 
+  let lastCreated = all().reduce((m, s) => Math.max(m, s.created), 0)
+
   function add(buf, name, project = '') {
     if (!Buffer.isBuffer(buf) || !buf.length) return { error: 'That picture is empty.' }
     if (buf.length > MAX_SHOT) return { error: 'That picture is too big (the most is 12 MB).' }
@@ -44,7 +46,9 @@ export function createShots({ dir, now = Date.now }) {
     if (!ext) return { error: 'Only PNG, JPG or WEBP pictures.' }
     const id = randomBytes(6).toString('hex')
     writeFileSync(join(dir, `${id}${ext}`), buf)
-    const m = { id, ext, name: cleanTitle(name), project: String(project ?? ''), created: now(), size: buf.length }
+    const created = Math.max(now(), lastCreated + 1) // pictures added within the same millisecond (a whole zip) still get their order
+    lastCreated = created
+    const m = { id, ext, name: cleanTitle(name), project: String(project ?? ''), created, size: buf.length }
     writeFileSync(join(dir, `${id}.json`), JSON.stringify(m))
     return { id }
   }

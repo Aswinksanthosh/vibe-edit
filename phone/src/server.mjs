@@ -356,7 +356,7 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, sync = null
             speed: Number(body.speed) >= 0.8 && Number(body.speed) <= 1.3 ? Number(body.speed) : undefined,
             sound: body.sound === 'quiet' ? 'quiet' : body.sound === 'off' ? 'off' : undefined,
             reframe: body.reframe === 'fill' ? 'fill' : body.reframe === 'fit' ? 'fit' : undefined,
-            captions: ['off', 'on', 'spicy', 'keywords'].includes(body.captions) ? body.captions : undefined,
+            captions: ['off', 'on', 'spicy', 'keywords', 'capcut'].includes(body.captions) ? body.captions : undefined,
             title: typeof body.title === 'string' ? body.title : undefined,
             zoom: ['off', 'slow', 'punch'].includes(body.zoom) ? body.zoom : undefined,
             music: ['off', 'chill', 'upbeat'].includes(body.music) ? body.music : undefined,

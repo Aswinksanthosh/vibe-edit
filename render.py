@@ -355,13 +355,17 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
             audio_graph = f"{vo};[vo]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
         use_captions = plan.get("captions", True)
         use_badges = plan.get("badges", True)
+        use_banner = plan.get("banner", True)
+        calm = plan.get("calm", True)
+        capcut = plan.get("captionStyle") == "capcut"  # the owner adds the captions in CapCut: no captions or banners from here, and the animations move up
+        has_anims = any(p.get("anims") for p in parts)
         title = str(plan.get("title") or "")
         starts = [sum(targets[:i]) for i in range(len(targets))]
         taps = tap_events(parts, starts, targets, all_marks, w, h)
-        burn = use_captions or use_badges or bool(title) or bool(taps)
+        burn = use_captions or use_badges or bool(title) or bool(taps) or has_anims
         if burn:
             timed = [{"label": parts[i].get("label", ""), "start": starts[i], "end": starts[i] + targets[i], "marks": all_marks[i], "caption": parts[i].get("caption", ""), "anims": parts[i].get("anims", []), "side": bool(parts[i].get("shots"))} for i in range(len(parts))]
-            (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges, style=str(plan.get("captionStyle", "classic")), taps=taps), encoding="utf-8")
+            (work / "captions.ass").write_text(captions_mod.build_ass(timed, (w, h), title=title, captions=use_captions, badges=use_badges, style="classic" if capcut else str(plan.get("captionStyle", "classic")), taps=taps, banner=use_banner, calm=calm, layout="capcut" if capcut else ""), encoding="utf-8")
             fonts = work / "fonts"
             fonts.mkdir()
             for f in FONT_DIR.glob("*.ttf"):

@@ -67,12 +67,13 @@ describe('reading the plan', () => {
   })
   test('captions can be switched off and a title set, in the text or from the page; the title is kept plain', () => {
     const r = parsePlan('captions: off\ntitle: Zero <b>keyboard</b>!\n| Video 1 0:00-0:05 | hi |', videos).plan
-    assert.deepEqual([r.captions, r.badges, r.title], [false, false, 'Zero bkeyboardb!'])
+    assert.deepEqual([r.captions, r.badges, r.title], [false, true, 'Zero bkeyboardb!'], 'captions off keeps the step bar')
     const p = parsePlan('| Video 1 0:00-0:05 | hi |', videos, { captions: 'off', title: '{\\fs500} ZERO  KEYBOARD ' + 'x'.repeat(80) }).plan
     assert.equal(p.captions, false)
     assert.ok(p.title.length <= 40 && !/[{}\\]/.test(p.title), p.title)
-    assert.match(parsePlan('captions: maybe\n| Video 1 0:00-0:05 | hi |', videos).errors[0], /"on" or "off"/)
+    assert.match(parsePlan('captions: maybe\n| Video 1 0:00-0:05 | hi |', videos).errors[0], /captions must be/)
     assert.equal(parsePlan('step numbers: off\n| Video 1 0:00-0:05 | hi |', videos).plan.badges, false)
+    assert.equal(parsePlan('steps: off\n| Video 1 0:00-0:05 | hi |', videos).plan.badges, false)
   })
   test('mistakes are reported with their line number and a plain explanation; nothing is made', () => {
     const cases = [
@@ -144,6 +145,18 @@ describe('reading the plan', () => {
     assert.match(parsePlan(row('Anim wobble'), videos).errors[0], /do not know the animation "wobble"/)
     assert.match(parsePlan(row('Anim rec + Anim save + Anim upload + Anim delete'), videos).errors[0], /at most 3/)
     assert.deepEqual(parsePlan(row('Anim rec + Anim rec'), videos).plan.parts[0].anims, ['rec'], 'the same animation twice counts once')
+  })
+  test('captions: capcut leaves the captions and the highlighted banner to CapCut, steps and animations stay; banner and calm can be switched', () => {
+    const row = '| Hook | Video 1 0:00-0:05 + Anim dashcam | hi there | NO KEYBOARD |'
+    const c = parsePlan('captions: capcut\n' + row, videos).plan
+    assert.deepEqual([c.captions, c.banner, c.badges, c.captionStyle, c.parts[0].anims], [false, false, true, 'capcut', ['dashcam']])
+    const d = parsePlan(row, videos).plan
+    assert.deepEqual([d.captions, d.banner, d.calm, d.captionStyle], [true, true, true, 'spicy'], "the owner's style is the default")
+    const e = parsePlan('banner: off\ncalm: off\n' + row, videos).plan
+    assert.deepEqual([e.captions, e.banner, e.calm], [true, false, false])
+    assert.equal(parsePlan('highlights: off\n' + row, videos).plan.banner, false)
+    assert.match(parsePlan('banner: maybe\n' + row, videos).errors[0], /banner must be/)
+    assert.equal(parsePlan(row, videos, { captions: 'capcut' }).plan.captionStyle, 'capcut', 'the page can choose it too')
   })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]

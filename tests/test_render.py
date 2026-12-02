@@ -394,6 +394,32 @@ class Rendering(unittest.TestCase):
         self.assertGreater(np.abs(region(off["file"], t, bar_zone) - region(on["file"], t, bar_zone)).mean(), 2, "the step bar")
         self.assertGreater(np.abs(region(off["file"], t, dash_zone) - region(on["file"], t, dash_zone)).mean(), 6, "the dashcam panel")
 
+    def test_capcut_mode_draws_no_captions_and_keeps_the_bottom_free_but_still_burns_the_step_bar_and_animations(self):
+        import copy
+
+        def with_marks(text, voice_id, speed, progress):
+            samples, sr = fake_synth(text, voice_id, speed, progress)
+            return samples, sr, [{"text": text, "start": 0.0, "end": len(samples) / sr}]
+
+        base = self.plan()
+        base["parts"][1]["label"] = "1. Two ranges"
+        base["parts"][1]["caption"] = "A HIGHLIGHT"
+        plain = copy.deepcopy(base)
+        base["parts"][1]["anims"] = ["dashcam"]
+        cap = render.render({**base, "captions": False, "banner": False, "captionStyle": "capcut"}, self.dir / "cc_on", "r", lambda *a: None, synth=with_marks)
+        off = render.render({**plain, "captions": False, "badges": False, "banner": False}, self.dir / "cc_off", "r", lambda *a: None, synth=with_marks)
+
+        def region(path, t, crop):
+            r = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-vf", f"crop={crop},scale=64:-1,format=gray", "-f", "rawvideo", "-"], capture_output=True)
+            return np.frombuffer(r.stdout, dtype=np.uint8).astype(float)
+
+        t = cap["parts"][0]["slot_seconds"] + 1.2
+        w, h = 1080, 1920
+        diff = lambda crop: np.abs(region(cap["file"], t, crop) - region(off["file"], t, crop)).mean()
+        self.assertLess(diff(f"{w}:{int(h * 0.45)}:0:{int(h * 0.55)}"), 1.5, "the lower half is untouched: free for CapCut captions")
+        self.assertGreater(diff(f"{w}:260:0:140"), 2, "the step bar")
+        self.assertGreater(diff(f"{int(w * 0.9)}:{int(h * 0.2)}:{int(w * 0.05)}:{int(h * 0.21)}"), 6, "the animation, moved up")
+
     def test_an_empty_plan_is_refused(self):
         with self.assertRaises(render.RenderError):
             render.render(self.plan(parts=[]), self.dir / "none", "r", lambda *a: None, synth=fake_synth)

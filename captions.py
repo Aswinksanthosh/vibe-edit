@@ -116,6 +116,21 @@ def tap_lines(taps: list[dict]) -> list[str]:
     return out
 
 
+def fit_title(title: str, w: int, h: int, size: int) -> tuple[str, int, int]:
+    """(title text with \\N line breaks, font size, number of lines): a long title is broken into two lines (one in a wide frame) and made smaller until it fits."""
+    text = safe(title).upper()
+    if not text:
+        return "", size, 0
+    limit = 2 if h > w else 1
+    s = size
+    while True:
+        wrapped = wrap_banner(text, max(6, int(w * 0.88 / (s * 0.43))))
+        n = wrapped.count("\\N") + 1
+        if n <= limit or s <= size * 0.5:
+            return wrapped, int(s), n
+        s *= 0.94
+
+
 def wrap_banner(text: str, max_chars: int) -> str:
     """Breaks a highlighted caption into lines that fit the frame (the ASS file does not wrap by itself)."""
     lines: list[str] = []
@@ -130,9 +145,11 @@ def wrap_banner(text: str, max_chars: int) -> str:
     return "\\N".join(lines)
 
 
-def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", captions: bool = True, badges: bool = True, style: str = "classic", taps: list[dict] | None = None) -> str:
+def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", captions: bool = True, badges: bool = True, style: str = "classic", taps: list[dict] | None = None, banner: bool = True, calm: bool = True, layout: str = "") -> str:
     """parts: [{label, start, end, marks}] with times in the final video (seconds). style: "classic" or "spicy" (bigger, one or two words at a
-    time, each word pops in a new colour, and words like never/free/hours/numbers are shown in loud red)."""
+    time, each word pops in a new colour, and words like never/free/hours/numbers are shown in loud red). banner: show the parts' own
+    highlighted captions. calm: a part with an animation only gets key words as captions, so the animation can be seen. layout "capcut": the
+    animations move up so the bottom is free for captions added later in CapCut (and the caller turns captions and banners off)."""
     w, h = size
     vertical = h > w
     spicy = style in ("spicy", "keywords")
@@ -140,8 +157,11 @@ def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", caption
     cap_size = int(min(w, h) * (0.17 if keywords else 0.135 if spicy else 0.105))  # sized by the short side, so a wide frame does not get giant letters
     cap_margin = int(h * (0.30 if vertical else 0.14))
     top_margin = int(h * (0.10 if vertical else 0.06))
+    title_text, title_size, title_lines = fit_title(title, w, h, int(cap_size * 1.05))
+    title_h = int(title_lines * title_size * 1.1) if title_text else 0
     hi_size = int(cap_size * 0.78)
     hi_margin = int(h * (0.23 if vertical else 0.17))
+    banner_mv = max(hi_margin, top_margin + title_h + int(h * 0.015))  # while the title is up, the banner sits below it
     hi_chars = max(8, int(w * 0.80 / (hi_size * 0.45)))  # how many letters fit on one line of the highlighted caption
     head = f"""[Script Info]
 ScriptType: v4.00+
@@ -163,15 +183,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     all_chunks: list[list[dict]] = []
     steps, total = step_numbers([p.get("label", "") for p in parts])
     for i, p in enumerate(parts):
-        if title and i == 0:
-            lines.append(f"Dialogue: 2,{ass_time(p['start'])},{ass_time(p['end'])},Title,,0,0,0,,{{\\fad(120,250)\\fscx125\\fscy125\\t(0,160,\\fscx100\\fscy100)}}{safe(title).upper()}")
+        if title_text and i == 0:
+            lines.append(f"Dialogue: 2,{ass_time(p['start'])},{ass_time(p['end'])},Title,,0,0,0,,{{\\fs{title_size}\\fad(120,250)\\fscx125\\fscy125\\t(0,160,\\fscx100\\fscy100)}}{title_text}")
         if not captions:
             continue
         own_text = safe(p.get("caption", "")).upper()
-        if own_text:  # the owner's own words for this part: a highlighted banner near the top; the spoken words are still captioned below
+        if own_text and banner:  # the owner's own words for this part: a highlighted banner near the top; the spoken words are still captioned below
             end = min(p["end"] - 0.05, p["start"] + 3.6)
-            lines.append(f"Dialogue: 2,{ass_time(p['start'] + 0.25)},{ass_time(end)},Hi,,0,0,0,,{{\\fad(80,220)\\fscx70\\fscy70\\t(0,140,\\fscx106\\fscy106)\\t(140,260,\\fscx100\\fscy100)}}{wrap_banner(own_text, hi_chars)}")
-        if keywords:
+            lines.append(f"Dialogue: 2,{ass_time(p['start'] + 0.25)},{ass_time(end)},Hi,,0,0,{banner_mv if (title_text and i == 0) else 0},,{{\\fad(80,220)\\fscx70\\fscy70\\t(0,140,\\fscx106\\fscy106)\\t(140,260,\\fscx100\\fscy100)}}{wrap_banner(own_text, hi_chars)}")
+        if keywords or (calm and p.get("anims")):  # key words only: all over the whole video, or while an animation is playing
             for ki, kw in enumerate(key_words(words_with_times(p.get("marks", []), p["start"]))):
                 colour = RED if is_punch(kw["text"]) else SPICY_COLOURS[ki % len(SPICY_COLOURS)]
                 end = min(p["end"], max(kw["end"], kw["start"] + 0.7) + 0.35)
@@ -200,10 +220,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             lines.append(f"Dialogue: 0,{ass_time(cur['start'])},{ass_time(end)},Cap,,0,0,0,,{pop}{shown}")
     if badges:
         from anims import step_bar
-        lines += step_bar(parts, size, total, steps, bool(title), top_margin)
+        lines += step_bar(parts, size, total, steps, title_h, top_margin)
     from anims import events as anim_events
     for p in parts:
         for name in p.get("anims", []):
-            lines += anim_events(name, p["start"], p["end"], size, words_with_times(p.get("marks", []), p["start"]), bool(p.get("side")))
+            lines += anim_events(name, p["start"], p["end"], size, words_with_times(p.get("marks", []), p["start"]), bool(p.get("side")), layout)
     lines += tap_lines(taps or [])
     return head + "\n".join(lines) + "\n"

@@ -100,8 +100,11 @@ def _word_time(words: list[dict], keys: tuple[str, ...], default: float, after: 
     return default
 
 
-def zone(w: int, h: int, side: bool = False) -> tuple[float, float, float, float]:
-    """(centre x, centre y, width, height) of the area the explainers use: under the captions in a tall video; above them in a wide one."""
+def zone(w: int, h: int, side: bool = False, layout: str = "") -> tuple[float, float, float, float]:
+    """(centre x, centre y, width, height) of the area the explainers use: under the captions in a tall video; between the banner and the captions in a wide one. Layout "capcut" moves it up, so the bottom stays free for CapCut captions."""
+    if layout == "capcut":
+        width = w * (0.62 if side and w > h else 0.90 if h > w else 0.80)
+        return ((width / 2 + w * 0.04) if side and w > h else w / 2), h * (0.31 if h > w else 0.30), width, h * 0.20
     if h > w:
         return w / 2, h * 0.825, w * 0.90, h * 0.20
     width = w * (0.62 if side else 0.80)
@@ -116,9 +119,9 @@ def _arrow_blink(x: float, y: float, r: float, a: float, b: float) -> list[str]:
     return out
 
 
-def dashcam(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False) -> list[str]:
+def dashcam(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "") -> list[str]:
     """The second progress bar: gameplay keeps recording (the bar fills), a paddle press lights up only the last minute, and that minute becomes a saved clip."""
-    cx, cy, zw, zh = zone(w, h, side)
+    cx, cy, zw, zh = zone(w, h, side, layout)
     x0, y0 = cx - zw / 2, cy - zh / 2
     d = e - s
     out: list[str] = []
@@ -167,9 +170,9 @@ FLOW = (("play", "Play", ("play", "playing", "gameplay", "game")), ("rec", "Reco
         ("save", "Save", ("save", "saves", "sync")), ("upload", "Upload", ("upload", "uploads")), ("delete", "Delete", ("delete", "deleted", "power", "off")))
 
 
-def flow(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False) -> list[str]:
+def flow(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "") -> list[str]:
     """The routine as five icons that pop in one by one, on the word that names each (or evenly spread if the voice does not say them)."""
-    cx, cy, zw, zh = zone(w, h, side)
+    cx, cy, zw, zh = zone(w, h, side, layout)
     x0 = cx - zw / 2
     d = e - s
     size = min(zh * 0.52, zw / 5 * 0.7)
@@ -191,9 +194,9 @@ def flow(s: float, e: float, w: int, h: int, words: list[dict], side: bool = Fal
     return out
 
 
-def pull(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False) -> list[str]:
+def pull(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "") -> list[str]:
     """git pull: new code travels from GitHub (the cloud) to the laptop, which then shows a check."""
-    cx, cy, zw, zh = zone(w, h, side)
+    cx, cy, zw, zh = zone(w, h, side, layout)
     x0 = cx - zw / 2
     d = e - s
     size = zh * 0.5
@@ -222,10 +225,10 @@ SINGLE = {"rec": ("rec", "REC", ("record", "recording", "replay")), "save": ("sa
           "upload": ("upload", "UPLOADED", ("upload", "uploads")), "delete": ("delete", "DELETED", ("delete", "deleted"))}
 
 
-def single(kind: str, s: float, e: float, w: int, h: int, words: list[dict], side: bool = False) -> list[str]:
+def single(kind: str, s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "") -> list[str]:
     """One icon with a small animation (a blinking REC dot, a saved tick, an upload bounce, a trash shake), shown for about two and a half seconds."""
     name, label, keys = SINGLE[kind]
-    cx, cy, zw, zh = zone(w, h, side)
+    cx, cy, zw, zh = zone(w, h, side, layout)
     t = max(s + 0.2, min(_word_time(words, keys, s + 0.4), e - 1.0))
     b = min(e - 0.05, t + 2.6)
     size = zh * 0.5
@@ -250,22 +253,22 @@ def single(kind: str, s: float, e: float, w: int, h: int, words: list[dict], sid
     return out
 
 
-def events(name: str, s: float, e: float, size: tuple[int, int], words: list[dict], side: bool = False) -> list[str]:
+def events(name: str, s: float, e: float, size: tuple[int, int], words: list[dict], side: bool = False, layout: str = "") -> list[str]:
     w, h = size
     if e - s < 1.2:
         return []
     if name == "dashcam":
-        return dashcam(s, e, w, h, words, side)
+        return dashcam(s, e, w, h, words, side, layout)
     if name == "flow":
-        return flow(s, e, w, h, words, side)
+        return flow(s, e, w, h, words, side, layout)
     if name == "pull":
-        return pull(s, e, w, h, words, side)
+        return pull(s, e, w, h, words, side, layout)
     if name in SINGLE:
-        return single(name, s, e, w, h, words, side)
+        return single(name, s, e, w, h, words, side, layout)
     return []
 
 
-def step_bar(parts: list[dict], size: tuple[int, int], total: int, steps: list[int | None], title: bool, top_margin: int) -> list[str]:
+def step_bar(parts: list[dict], size: tuple[int, int], total: int, steps: list[int | None], title_h: int, top_margin: int) -> list[str]:
     """The step progress bar at the top: one segment per step, the finished ones gold, the current one filling up, and a numbered bubble that slides from the last step to this one."""
     w, h = size
     if total < 1:
@@ -287,7 +290,7 @@ def step_bar(parts: list[dict], size: tuple[int, int], total: int, steps: list[i
             continue
         s, e = p["start"], p["end"]
         changed = steps[i] is not None and steps[i] != prev
-        by = top_margin + (h * 0.07 if (title and i == 0) else 0) + h * 0.045
+        by = top_margin + (title_h if (title_h and i == 0) else 0) + h * 0.045
         for k in range(1, total + 1):
             x = bx + (k - 1) * (seg + gap)
             if k < cur or (k == cur and not changed):

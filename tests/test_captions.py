@@ -118,6 +118,41 @@ class Ass(unittest.TestCase):
         self.assertEqual(size(v), size(hz), "letters are sized by the short side, so a wide frame has the same size letters")
 
 
+class CapcutCalmAndTitle(unittest.TestCase):
+    def test_the_highlighted_banner_can_be_switched_off_on_its_own(self):
+        p = [{"label": "", "start": 0, "end": 6, "marks": KeyWordsAndOwnCaption.marks, "caption": "No keyboard."}]
+        self.assertTrue([l for l in c.build_ass(p, (1080, 1920)).splitlines() if ",Hi,," in l])
+        off = c.build_ass(p, (1080, 1920), banner=False)
+        self.assertFalse([l for l in off.splitlines() if l.startswith("Dialogue") and ",Hi,," in l])
+        self.assertTrue([l for l in off.splitlines() if l.startswith("Dialogue: 0")], "the spoken words stay")
+
+    def test_while_an_animation_plays_only_key_words_are_captioned(self):
+        marks = [{"text": "Think dashcam. It always records, keeps the last minute, and saves only when you press save.", "start": 0, "end": 8}]
+        plain = c.build_ass([{"label": "", "start": 0, "end": 9, "marks": marks}], (1080, 1920), style="spicy")
+        calm = c.build_ass([{"label": "", "start": 0, "end": 9, "marks": marks, "anims": ["dashcam"]}], (1080, 1920), style="spicy")
+        count = lambda a: len([l for l in a.splitlines() if l.startswith("Dialogue: 0")])
+        self.assertLess(count(calm), count(plain) * 0.6, "far fewer captions while the animation plays")
+        loud = c.build_ass([{"label": "", "start": 0, "end": 9, "marks": marks, "anims": ["dashcam"]}], (1080, 1920), style="spicy", calm=False)
+        self.assertEqual(count(loud), count(plain), "calm can be switched off")
+
+    def test_a_long_title_is_broken_into_two_lines_in_a_tall_video_and_stays_inside_the_frame(self):
+        text, size, lines = c.fit_title("Zero keyboard console setup", 1080, 1920, 142)
+        self.assertEqual((text, lines), ("ZERO KEYBOARD\\NCONSOLE SETUP", 2))
+        self.assertEqual(c.fit_title("Zero keyboard", 1080, 1920, 142), ("ZERO KEYBOARD", 142, 1))
+        self.assertEqual(c.fit_title("", 1080, 1920, 142), ("", 142, 0))
+        t, s, n = c.fit_title("Zero keyboard console setup", 1920, 1080, 113)
+        self.assertEqual(n, 1, "one line in a wide frame")
+        self.assertLessEqual(s, 113)
+        ass = c.build_ass([{"label": "1. A", "start": 0, "end": 5, "marks": []}], (1080, 1920), title="Zero keyboard console setup")
+        title = [l for l in ass.splitlines() if ",Title,," in l and l.startswith("Dialogue")][0]
+        self.assertIn("ZERO KEYBOARD\\NCONSOLE SETUP", title)
+
+    def test_the_step_bar_moves_down_when_the_title_is_two_lines(self):
+        p = [{"label": "1. A", "start": 0, "end": 4, "marks": []}]
+        y = lambda a: int(re.search(r"Dialogue: 1,[^,]*,[^,]*,Cap,,0,0,0,,\{\\an7\\pos\(\d+,(\d+)\)", a).group(1))
+        self.assertGreater(y(c.build_ass(p, (1080, 1920), title="Zero keyboard console setup")), y(c.build_ass(p, (1080, 1920), title="Zero keyboard")))
+
+
 if __name__ == "__main__":
     unittest.main()
 

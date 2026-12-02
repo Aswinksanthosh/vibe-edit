@@ -74,6 +74,14 @@ class Animations(unittest.TestCase):
         self.assertLess(cy_h + zh_h / 2, 1080 * 0.72, "and above the captions")
         self.assertLess(anims.zone(1920, 1080, side=True)[2], anims.zone(1920, 1080)[2])
 
+    def test_the_capcut_layout_moves_the_animations_up_so_the_bottom_is_free_for_captions(self):
+        for size in ((1080, 1920), (1920, 1080)):
+            _, cy, _, zh = anims.zone(*size, layout="capcut")
+            self.assertLess(cy + zh / 2, size[1] * 0.5, "above the middle of the frame")
+        ev = anims.events("dashcam", 0.0, 20.0, (W, H), [], layout="capcut")
+        ys = [int(m.group(1)) for l in ev for m in [re.search(r"\\pos\(\d+,(\d+)\)", l)] if m]
+        self.assertTrue(ys and max(ys) < H * 0.5, "nothing is drawn in the lower half")
+
     def test_the_build_asks_the_parts_for_their_animations(self):
         parts = [{"label": "1. A", "start": 0, "end": 8, "marks": [{"text": "Save it now.", "start": 0, "end": 3}], "anims": ["save"]}, {"label": "2. B", "start": 8, "end": 12, "marks": []}]
         ass = c.build_ass(parts, (W, H))

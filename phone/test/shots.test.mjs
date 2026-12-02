@@ -24,6 +24,12 @@ describe('screenshots store', () => {
     assert.equal(imageType(Buffer.from('<svg onload=alert(1)>............')), '')
     assert.equal(imageType(Buffer.alloc(0)), '')
   })
+  test('pictures added in the same millisecond (a whole zip) keep the order they were added in', () => {
+    const s = createShots({ dir: mkdtempSync(join(tmpdir(), 'sh-')), now: () => 5000 })
+    const names = Array.from({ length: 12 }, (_, i) => `p${i}`)
+    for (const n of names) s.add(PNG, n, 'proj')
+    assert.deepEqual(s.list('proj').map((x) => x.name), names)
+  })
   test('pictures are stored under random ids, numbered in the order added, per project', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sh-'))
     let t = 1000
