@@ -18,4 +18,5 @@ Claude: read this before writing a plan, a script or captions for the owner. It 
 - The laptop cannot be turned on from the phone. The owner presses the power button.
 - The laptop does not switch the TV to HDMI. The owner does that by hand.
 - The laptop does not turn itself off. The owner shuts it down from the phone (Remote PC power menu).
+- No clips of the owner's hands or face (they do not like them): when a clip shows them, cut it or use another range.
 - Anything the owner has not said (numbers, "for months"...) is not written as a fact; ask first.
