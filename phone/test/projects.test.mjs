@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { createAuth } from '../src/auth.mjs'
 import { normalizeConfig } from '../src/config.mjs'
@@ -240,6 +240,25 @@ describe('project api', () => {
     assert.equal(list.projects.length, 1)
     assert.equal((await api('/api/projects/delete', { id: two.id })).status, 404)
     assert.ok(statSync(join(projectsDir, 'Project one', 'quickshare1.mp4')).isFile(), 'originals are never deleted')
+  })
+  test('after the projects were copied to another laptop (other paths), the same videos are still marked as added', async () => {
+    const { project } = await json('/api/projects/create', { name: 'Moved over', format: 'vertical' })
+    put(join(projectsDir, 'Moved over', 'a.mp4'), 1234)
+    const lib = await json('/api/library/list', { project: project.id })
+    assert.equal((await json('/api/library/add', { ids: lib.files.map((f) => f.id), project: project.id })).added, 1)
+    // the new laptop has other file ids (other folders): pretend by rewriting the remembered origin of the copied videos
+    const raw = join(dirname(projectsDir), 'raw')
+    for (const f of readdirSync(raw).filter((n) => /^[0-9a-f]{12}\.json$/.test(n))) {
+      const m = JSON.parse(readFileSync(join(raw, f), 'utf8'))
+      if (m.project === project.id) writeFileSync(join(raw, f), JSON.stringify({ ...m, origin: 'old-laptop-id' }))
+    }
+    const after = await json('/api/library/list', { project: project.id })
+    assert.equal(after.files[0].added, true, 'same name and size: already added')
+    const again = await json('/api/library/add', { ids: [after.files[0].id], project: project.id })
+    assert.equal(again.added, 0)
+    assert.match(again.failed[0].message, /Already in this project/)
+    put(join(projectsDir, 'Moved over', 'b.mp4'), 99)
+    assert.deepEqual((await json('/api/library/list', { project: project.id })).files.map((f) => [f.name, f.added]).sort(), [['a.mp4', true], ['b.mp4', false]])
   })
   test('the library needs a real project, and a file id from another project\'s folder cannot be added', async () => {
     assert.equal((await api('/api/library/list', {})).status, 400)

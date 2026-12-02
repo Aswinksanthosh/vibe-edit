@@ -400,8 +400,11 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, shots = nul
           const pr = projects.get(String(body.project ?? ''))
           if (!pr) return send(res, 400, { error: 'Open a project first.' })
           library.ensure(pr.folder)
-          const added = new Set(uploads.list(pr.id).filter((u) => u.origin).map((u) => u.origin))
-          return send(res, 200, { where: library.where(pr.folder), extra: library.extraFolders(), files: library.list(pr.folder).map((f) => ({ ...f, added: added.has(f.id) })) })
+          // "added" = this very file (by its id) or, after the projects were copied to another laptop (other paths, other ids), the same name and size
+          const have = uploads.list(pr.id)
+          const added = new Set(have.filter((u) => u.origin).map((u) => u.origin))
+          const sameFile = new Set(have.filter((u) => u.source === 'laptop').map((u) => `${u.name}|${u.size}`))
+          return send(res, 200, { where: library.where(pr.folder), extra: library.extraFolders(), files: library.list(pr.folder).map((f) => ({ ...f, added: added.has(f.id) || sameFile.has(`${f.name}|${f.size}`) })) })
         }
         case '/api/library/add': {
           if (!library || !uploads || !projects) return send(res, 404, { error: 'Not available.' })
@@ -416,7 +419,7 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, shots = nul
               failed.push({ id, message: 'That video is no longer there.' })
               continue
             }
-            if (uploads.list(pr.id).some((u) => u.origin === id)) {
+            if (uploads.list(pr.id).some((u) => u.origin === id || (u.source === 'laptop' && u.name === f.name && u.size === f.size))) {
               failed.push({ id, name: f.name, message: 'Already in this project.' })
               continue
             }
