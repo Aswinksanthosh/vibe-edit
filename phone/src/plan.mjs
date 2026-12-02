@@ -34,6 +34,8 @@ const MAX_TAPS = 6
 const ANIM = /^anim(?:ation)?\s*[:#]?\s*([a-z]+)$/i
 export const ANIMS = { dashcam: 'dashcam', flow: 'flow', routine: 'flow', pull: 'pull', update: 'pull', git: 'pull', rec: 'rec', record: 'rec', save: 'save', upload: 'upload', delete: 'delete' }
 const MAX_ANIMS = 3
+// `+ Caps spicy`: this part's spoken words get their own caption style (spicy, keywords or classic), also when the plan says captions: off
+const CAPS = /^caps?\s*[:#]?\s*(spicy|keywords|classic|on)$/i
 const RANGE = new RegExp(String.raw`^\s*(?:(v(?:ideo)?\s*\d+|#\d+|\S.*?)\s+)?(${T})\s*(?:-|\u2013|\u2014|to)\s*(${T})\s*$`, 'i')
 
 /** "1:10" -> 70, "1:02:03" -> 3723, "42.5" -> 42.5 */
@@ -137,9 +139,14 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
       errors.push(`Line ${line}: the voice-over line is too long (over ${MAX_LINE} letters). Split it into two parts.`)
       return
     }
-    const part = { label: clean(label) || String(parts.length + 1), text: script, caption, ranges: [], shots: [], anims: [] }
+    const part = { label: clean(label) || String(parts.length + 1), text: script, caption, ranges: [], shots: [], anims: [], caps: '' }
     let current = null
     for (const piece of pieces) {
+      const cp = CAPS.exec(piece)
+      if (cp) {
+        part.caps = cp[1].toLowerCase() === 'on' ? 'classic' : cp[1].toLowerCase()
+        continue
+      }
       const an = ANIM.exec(piece)
       if (an) { // "Anim dashcam": an explainer animation over this part
         const name = ANIMS[an[1].toLowerCase()]
@@ -185,7 +192,7 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
   if (ranges > MAX_RANGES) errors.push(`That is ${ranges} time ranges; the most is ${MAX_RANGES}.`)
   if (errors.length) return { plan: null, errors: errors.slice(0, 12) }
   const on = opt.captions !== 'off' && opt.captions !== 'capcut'
-  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, zoom: opt.zoom, music: opt.music, captionStyle: ['spicy', 'keywords', 'capcut'].includes(opt.captions) ? opt.captions : 'classic', badges: opt.badges !== 'off', banner: on && opt.banner !== 'off', calm: opt.calm !== 'off', title: titleText(opt.title), parts }, errors: [] }
+  return { plan: { voice: opt.voice, speed: opt.speed, sound: opt.sound, reframe: opt.reframe, shape: opt.shape, captions: on, zoom: opt.zoom, music: opt.music, captionStyle: ['spicy', 'keywords', 'capcut'].includes(opt.captions) ? opt.captions : 'classic', badges: opt.badges !== 'off', banner: opt.captions !== 'capcut' && opt.banner !== 'off', calm: opt.calm !== 'off', title: titleText(opt.title), parts }, errors: [] }
 }
 
 /** The on-screen title: letters, digits, spaces and a little punctuation, at most 40 characters. */

@@ -47,7 +47,7 @@ class Animations(unittest.TestCase):
     def test_the_dashcam_press_follows_the_word_save_and_says_it_is_an_nvidia_feature(self):
         ev = anims.events("dashcam", 0.0, 20.0, (W, H), words(("only", 3.0), ("save", 8.0)))
         self.assertIn("NEEDS NVIDIA", text_of(ev))
-        self.assertIn("LAST 1 MINUTE", text_of(ev))
+        self.assertIn("1 MINUTE", text_of(ev))
         win = [l for l in ev if "\\clip(" in l and ",Cap," in l and "\\t(0,420" in l]
         self.assertEqual(len(win), 1)
         self.assertAlmostEqual(times(win)[0][0], 8.0, delta=0.01, msg="the last minute lights up when the voice says save")
@@ -112,12 +112,21 @@ class StepBar(unittest.TestCase):
         self.assertEqual(spans[-1][1], 20.0)
         self.assertIn((12.0, 15.0), spans, "the bar stays on the unnumbered part, at the last step")
 
-    def test_a_new_step_slides_the_number_along_the_bar_and_fills_the_segment(self):
+    def test_each_step_gets_its_icon_only_when_it_is_reached_and_it_stays(self):
         ass = c.build_ass(self.parts(), (W, H))
-        moves = [l for l in ass.splitlines() if l.startswith("Dialogue: 2,") and "\\move(" in l]
-        self.assertEqual([times([m])[0][0] for m in moves], [8.0, 15.0], "the bubble moves when step 2 and step 3 begin, not at step 1 or on the part between")
+        pops = sorted({times([l])[0] for l in ass.splitlines() if l.startswith("Dialogue: 2,") and "\\t(0,170," in l})
+        self.assertEqual(pops, [(4.0, 20.0), (8.0, 20.0), (15.0, 20.0)], "icons for step 1, 2 and 3: nothing on the hook or on the part between")
         fills = [l for l in ass.splitlines() if l.startswith("Dialogue: 1,") and "\\t(120,620,\\clip(" in l]
         self.assertEqual(len(fills), 3, "one filling segment per step")
+
+    def test_a_step_icon_comes_from_the_words_of_its_label(self):
+        self.assertEqual([anims.step_icon(x) for x in ("1. Start", "2. Remote control", "3. Dashcam", "4. Sync", "5. Post it", "6. Power off", "7. Zzz")], ["power", "phone", "rec", "sync", "upload", "power", ""])
+
+    def test_the_highlighted_minute_stays_to_the_end_of_the_part(self):
+        ev = anims.events("dashcam", 0.0, 20.0, (W, H), words(("save", 8.0)))
+        win = [l for l in ev if "\\t(0,420" in l and "\\clip(" in l]
+        self.assertEqual(times(win)[0][1], 19.9, "no flying away: it stays")
+        self.assertTrue(any("1 MINUTE" in l and times([l])[0][1] == 19.9 for l in ev), "and the label above it stays too")
 
 
 if __name__ == "__main__":

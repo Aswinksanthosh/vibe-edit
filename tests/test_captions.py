@@ -80,8 +80,8 @@ class Ass(unittest.TestCase):
         self.assertEqual((titles[0][0], titles[0][1]), (0.0, 6.35))
         self.assertIn("ZERO KEYBOARD", titles[0][3])
         plain = lambda s: re.sub(r"\{.*?\}", "", s)
-        bubbles = [(x[0], x[1], plain(x[3])) for x in dialogues(a, layer=3) if re.fullmatch(r"\d", plain(x[3]))]
-        self.assertEqual(bubbles, [(6.35, 10.0, "1"), (10.0, 14.0, "2")], "a numbered bubble per step, none on the unnumbered hook")
+        icons = sorted({(x[0], x[1]) for x in dialogues(a, layer=2) if "\\t(0,170," in x[3]})
+        self.assertEqual(icons, [(6.35, 14.0), (10.0, 14.0)], "one icon per step, popping in when the step is reached (none on the hook) and staying to the end")
         segments = dialogues(a, layer=1)
         self.assertEqual(len(segments), 6, "2 numbered parts x (a dim and a gold segment for the step that just began, or two ready ones) + the segment that fills up on each change")
 
@@ -151,6 +151,25 @@ class CapcutCalmAndTitle(unittest.TestCase):
         p = [{"label": "1. A", "start": 0, "end": 4, "marks": []}]
         y = lambda a: int(re.search(r"Dialogue: 1,[^,]*,[^,]*,Cap,,0,0,0,,\{\\an7\\pos\(\d+,(\d+)\)", a).group(1))
         self.assertGreater(y(c.build_ass(p, (1080, 1920), title="Zero keyboard console setup")), y(c.build_ass(p, (1080, 1920), title="Zero keyboard")))
+
+
+class PerPartCaptions(unittest.TestCase):
+    marks = [{"text": "It records nonstop and keeps the last minute for you.", "start": 0, "end": 4}]
+
+    def test_a_part_can_have_its_own_caption_style_when_the_rest_has_none(self):
+        parts = [{"label": "", "start": 0, "end": 5, "marks": self.marks}, {"label": "", "start": 5, "end": 10, "marks": self.marks, "caps": "spicy"}]
+        ass = c.build_ass(parts, (1080, 1920), captions=False)
+        d = dialogues(ass, layer=0)
+        self.assertTrue(d and all(x[0] >= 5.0 for x in d), "only the second part is captioned")
+        self.assertIn(c.RED, ass + c.RED)
+        spicy_words = [re.sub(r"\{[^}]*\}", "", x[3]) for x in d]
+        self.assertTrue(all(len(w.split()) <= 2 for w in spicy_words))
+
+    def test_the_highlighted_banner_does_not_depend_on_the_spoken_captions(self):
+        p = [{"label": "", "start": 0, "end": 6, "marks": self.marks, "caption": "Only this"}]
+        ass = c.build_ass(p, (1080, 1920), captions=False)
+        self.assertTrue([l for l in ass.splitlines() if l.startswith("Dialogue") and ",Hi,," in l])
+        self.assertEqual(dialogues(ass, layer=0), [])
 
 
 if __name__ == "__main__":

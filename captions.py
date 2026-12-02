@@ -152,8 +152,9 @@ def build_ass(parts: list[dict], size: tuple[int, int], title: str = "", caption
     animations move up so the bottom is free for captions added later in CapCut (and the caller turns captions and banners off)."""
     w, h = size
     vertical = h > w
-    spicy = style in ("spicy", "keywords")
-    keywords = style == "keywords"
+    modes = {p.get("caps") for p in parts if p.get("caps")}  # a part can choose its own caption style with `+ Caps spicy`
+    spicy = style in ("spicy", "keywords") or bool(modes & {"spicy", "keywords"})
+    keywords = style == "keywords" or "keywords" in modes
     cap_size = int(min(w, h) * (0.17 if keywords else 0.135 if spicy else 0.105))  # sized by the short side, so a wide frame does not get giant letters
     cap_margin = int(h * (0.30 if vertical else 0.14))
     top_margin = int(h * (0.10 if vertical else 0.06))
@@ -185,23 +186,24 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for i, p in enumerate(parts):
         if title_text and i == 0:
             lines.append(f"Dialogue: 2,{ass_time(p['start'])},{ass_time(p['end'])},Title,,0,0,0,,{{\\fs{title_size}\\fad(120,250)\\fscx125\\fscy125\\t(0,160,\\fscx100\\fscy100)}}{title_text}")
-        if not captions:
-            continue
         own_text = safe(p.get("caption", "")).upper()
         if own_text and banner:  # the owner's own words for this part: a highlighted banner near the top; the spoken words are still captioned below
             end = min(p["end"] - 0.05, p["start"] + 3.6)
             lines.append(f"Dialogue: 2,{ass_time(p['start'] + 0.25)},{ass_time(end)},Hi,,0,0,{banner_mv if (title_text and i == 0) else 0},,{{\\fad(80,220)\\fscx70\\fscy70\\t(0,140,\\fscx106\\fscy106)\\t(140,260,\\fscx100\\fscy100)}}{wrap_banner(own_text, hi_chars)}")
-        if keywords or (calm and p.get("anims")):  # key words only: all over the whole video, or while an animation is playing
+        mode = p.get("caps") or (("classic" if style == "classic" else style) if captions else "")  # the spoken words of this part: "", classic, spicy or keywords
+        if not mode:
+            continue
+        if mode == "keywords" or (calm and p.get("anims") and not p.get("caps")):  # key words only: all over the whole video, or while an animation is playing
             for ki, kw in enumerate(key_words(words_with_times(p.get("marks", []), p["start"]))):
                 colour = RED if is_punch(kw["text"]) else SPICY_COLOURS[ki % len(SPICY_COLOURS)]
                 end = min(p["end"], max(kw["end"], kw["start"] + 0.7) + 0.35)
                 lines.append(f"Dialogue: 0,{ass_time(kw['start'])},{ass_time(end)},Cap,,0,0,0,,{{\\c{colour}\\fscx60\\fscy60\\t(0,120,\\fscx110\\fscy110)\\t(120,220,\\fscx100\\fscy100)}}{safe(kw['text']).upper()}")
             continue
-        for chunk in chunks(words_with_times(p.get("marks", []), p["start"]), 2 if spicy else MAX_CHUNK_WORDS, 12 if spicy else MAX_CHUNK_CHARS):
-            all_chunks.append(chunk)
+        for chunk in chunks(words_with_times(p.get("marks", []), p["start"]), 2 if mode == "spicy" else MAX_CHUNK_WORDS, 12 if mode == "spicy" else MAX_CHUNK_CHARS):
+            all_chunks.append((chunk, mode))
     # one caption at a time: the last word of a chunk stays up until the next chunk starts (but never longer than a moment)
-    for ci, chunk in enumerate(all_chunks):
-        next_start = all_chunks[ci + 1][0]["start"] if ci + 1 < len(all_chunks) else None
+    for ci, (chunk, pmode) in enumerate(all_chunks):
+        next_start = all_chunks[ci + 1][0][0]["start"] if ci + 1 < len(all_chunks) else None
         for j, cur in enumerate(chunk):
             if j + 1 < len(chunk):
                 end = chunk[j + 1]["start"]
@@ -209,7 +211,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 end = max(cur["end"], cur["start"] + 0.2) + 0.25
                 if next_start is not None:
                     end = min(end, next_start)
-            if spicy:
+            if pmode == "spicy":
                 colour = RED if is_punch(cur["text"]) else SPICY_COLOURS[(ci + j) % len(SPICY_COLOURS)]
                 big = 125 if is_punch(cur["text"]) else 112
                 shown = " ".join((f"{{\\c{colour}\\fscx{big}\\fscy{big}\\t(0,110,\\fscx100\\fscy100)}}{safe(x['text']).upper()}{{\\c{WHITE}\\fscx100\\fscy100}}" if k == j else safe(x["text"]).upper()) for k, x in enumerate(chunk))

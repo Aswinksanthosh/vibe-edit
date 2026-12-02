@@ -158,6 +158,13 @@ describe('reading the plan', () => {
     assert.match(parsePlan('banner: maybe\n' + row, videos).errors[0], /banner must be/)
     assert.equal(parsePlan(row, videos, { captions: 'capcut' }).plan.captionStyle, 'capcut', 'the page can choose it too')
   })
+  test('a part can pick its own caption style with + Caps, also when captions are off; off keeps the banner', () => {
+    const row = '| Hook | Video 1 0:00-0:05 + Caps spicy | hi there | LOUD |'
+    const r = parsePlan('captions: off\n' + row, videos).plan
+    assert.deepEqual([r.captions, r.banner, r.parts[0].caps], [false, true, 'spicy'])
+    assert.equal(parsePlan('| Video 1 0:00-0:05 + Caps on | hi |', videos).plan.parts[0].caps, 'classic')
+    assert.equal(parsePlan('| Video 1 0:00-0:05 | hi |', videos).plan.parts[0].caps, '')
+  })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]
     assert.match(parsePlan('| clip 0:00-0:05 | hi |', vs).errors[0], /more than one video/)

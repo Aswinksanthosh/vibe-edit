@@ -42,6 +42,14 @@ def rect(x: float, y: float, w: float, h: float) -> str:
     return poly((x, y), (x + w, y), (x + w, y + h), (x, y + h))
 
 
+def arc_ring(cx: float, cy: float, r_out: float, r_in: float, a0: float, a1: float, steps: int = 20) -> str:
+    """A thick arc (a ring with a gap), as a polygon: angles in degrees, 0 = right, going clockwise on screen."""
+    import math
+    pts = [(cx + r_out * math.cos(math.radians(a0 + (a1 - a0) * i / steps)), cy + r_out * math.sin(math.radians(a0 + (a1 - a0) * i / steps))) for i in range(steps + 1)]
+    pts += [(cx + r_in * math.cos(math.radians(a1 - (a1 - a0) * i / steps)), cy + r_in * math.sin(math.radians(a1 - (a1 - a0) * i / steps))) for i in range(steps + 1)]
+    return poly(*[(round(x, 1), round(y, 1)) for x, y in pts])
+
+
 PLATE = circ(50, 50, 50)
 # glyph = [(path, "dark" | "plate" | "white")], drawn on the plate in this order
 GLYPHS: dict[str, list[tuple[str, str]]] = {
@@ -54,6 +62,10 @@ GLYPHS: dict[str, list[tuple[str, str]]] = {
     "delete": [(rect(22, 30, 56, 7) + " " + rect(40, 21, 20, 9) + " " + poly((28, 41), (72, 41), (67, 82), (33, 82)), "dark"),
                (rect(40, 49, 4, 26) + " " + rect(48, 49, 4, 26) + " " + rect(56, 49, 4, 26), "plate")],
     "check": [(poly((22, 52), (33, 41), (45, 53), (68, 28), (79, 39), (45, 75)), "dark")],
+    "blank": [],
+    "power": [(arc_ring(50, 54, 28, 20, -55, 235) + " " + rect(46, 16, 8, 36), "dark")],
+    "phone": [(rect(33, 14, 34, 72), "dark"), (rect(38, 22, 24, 48) + " " + circ(50, 78, 3.2), "plate")],
+    "sync": [(arc_ring(50, 50, 28, 20, 200, 340) + " " + poly((70, 20), (84, 38), (58, 40)) + " " + arc_ring(50, 50, 28, 20, 20, 160) + " " + poly((30, 80), (16, 62), (42, 60)), "dark")],
     "cloud": [(circ(36, 58, 14) + " " + circ(54, 46, 19) + " " + circ(70, 58, 13) + " " + rect(36, 58, 34, 14), "dark")],
     "laptop": [(rect(22, 24, 56, 38) + " " + poly((12, 68), (88, 68), (80, 79), (20, 79)), "dark"),
                (rect(28, 30, 44, 26), "plate")],
@@ -147,22 +159,21 @@ def dashcam(s: float, e: float, w: int, h: int, words: list[dict], side: bool = 
     win = bw * 0.30
     xw = max(bx, xp - win)
     ww = xp - xw
-    fly = min(tp + 1.9, e - 1.2)
     yb2, hb2 = by - zh * 0.04, bh + zh * 0.08
-    out.append(_fill(rect(0, 0, ww, hb2), xw, yb2, tp, fly, GOLD, f"\\clip({xp:.0f},{yb2:.0f},{xp:.0f},{yb2 + hb2:.0f})\\t(0,420,\\clip({xw:.0f},{yb2:.0f},{xp:.0f},{yb2 + hb2:.0f}))", layer=4))
-    out.append(_text("Last 1 minute", (xw + xp) / 2, by - zh * 0.15, zh * 0.12, GOLD, tp + 0.15, fly, "\\fscx70\\fscy70\\t(0,160,\\fscx100\\fscy100)\\fad(60,150)"))
+    # the highlighted last minute STAYS on the bar until the part ends, with "1 minute" written above it
+    out.append(_fill(rect(0, 0, ww, hb2), xw, yb2, tp, end, GOLD, f"\\clip({xp:.0f},{yb2:.0f},{xp:.0f},{yb2 + hb2:.0f})\\t(0,420,\\clip({xw:.0f},{yb2:.0f},{xp:.0f},{yb2 + hb2:.0f}))", layer=4))
+    out.append(_text("1 minute", (xw + xp) / 2, by - zh * 0.18, zh * 0.17, GOLD, tp + 0.15, end, "\\fscx70\\fscy70\\t(0,160,\\fscx100\\fscy100)\\fad(60,0)"))
     px, py, ps = x0 + zw * 0.11, y0 + zh * 0.80, zh * 0.26
-    out += icon("play", px, py, ps, tp - 0.35, fly + 1.2)
+    gone = min(end, tp + 3.4)
+    out += icon("play", px, py, ps, tp - 0.35, gone)
     out.append(_fill(circ(50, 50, 50), px, py, tp, tp + 0.5, WHITE, f"\\1a&HFF&\\3c{GOLD}\\bord6{_scale(ps * 0.9)}\\t(0,480,{_scale(ps * 1.7)})\\fad(0,480)", layer=6, an=5))
-    out.append(_text("Back paddle = save", px + ps * 0.75, py, zh * 0.105, WHITE, tp - 0.25, fly + 1.2, "\\fad(120,200)", an=4))
-    # the minute flies into a saved clip
+    out.append(_text("Back paddle = save", px + ps * 0.75, py, zh * 0.105, WHITE, tp - 0.25, gone, "\\fad(120,200)", an=4))
     chip_w, chip_h = zw * 0.15, zh * 0.2
     ccx, ccy = x0 + zw * 0.84, y0 + zh * 0.80
-    out.append(_fill(rect(0, 0, ww, hb2), (xw + xp) / 2, by + bh / 2, fly, fly + 0.55, GOLD,
-                     f"\\move({(xw + xp) / 2:.0f},{by + bh / 2:.0f},{ccx:.0f},{ccy:.0f},0,550)\\t(0,550,\\fscx{chip_w / ww * 100:.0f}\\fscy{chip_h / hb2 * 100:.0f})", layer=5, an=5))
-    out.append(_fill(rect(0, 0, chip_w, chip_h), ccx, ccy, fly + 0.55, end, GOLD, "\\fscx70\\fscy70\\t(0,150,\\fscx108\\fscy108)\\t(150,260,\\fscx100\\fscy100)\\fad(0,250)", layer=4, an=5))
-    out += icon("check", ccx, ccy, chip_h * 0.95, fly + 0.65, end, plate=GOLD, layer=5)
-    out.append(_text("Saved clip", ccx, ccy + chip_h * 0.95, zh * 0.1, GOLD, fly + 0.7, end, "\\fad(120,250)"))
+    ct = min(tp + 1.4, end - 0.6)
+    out.append(_fill(rect(0, 0, chip_w, chip_h), ccx, ccy, ct, end, GOLD, "\\fscx70\\fscy70\\t(0,150,\\fscx108\\fscy108)\\t(150,260,\\fscx100\\fscy100)\\fad(0,250)", layer=4, an=5))
+    out += icon("check", ccx, ccy, chip_h * 0.95, ct + 0.1, end, plate=GOLD, layer=5)
+    out.append(_text("Saved clip", ccx, ccy + chip_h * 0.95, zh * 0.1, GOLD, ct + 0.15, end, "\\fad(120,250)"))
     return out
 
 
@@ -272,10 +283,24 @@ def events(name: str, s: float, e: float, size: tuple[int, int], words: list[dic
     return []
 
 
+STEP_ICONS = (("power off", "power"), ("power on", "power"), ("shut", "power"), ("start", "power"), ("boot", "power"), ("remote", "phone"), ("control", "phone"), ("dash", "rec"), ("replay", "rec"), ("record", "rec"),
+              ("save", "save"), ("sync", "sync"), ("cloud", "sync"), ("upload", "upload"), ("post", "upload"), ("youtube", "upload"), ("delete", "delete"), ("code", "laptop"), ("update", "laptop"))
+
+
+def step_icon(label: str) -> str:
+    """The icon that stands for a step, from its label ("3. Dashcam" -> a record dot); "" when no word matches (the number is shown instead)."""
+    low = str(label).lower()
+    for word, name in STEP_ICONS:
+        if word in low:
+            return name
+    return ""
+
+
 def step_bar(parts: list[dict], size: tuple[int, int], total: int, steps: list[int | None], title_h: int, top_margin: int) -> list[str]:
-    """The step progress bar at the top: one segment per step, the finished ones gold, the current one filling up, and a numbered bubble that slides from the last step to this one."""
+    """The step progress bar at the top: one segment per step; the finished ones are gold and the current one fills up. Above each segment sits the step's icon
+    (an emoji-style picture), which pops in only when the video gets to that step and stays."""
     w, h = size
-    if total < 1:
+    if total < 1 or not parts:
         return []
     vertical = h > w
     bw = w * (0.78 if vertical else 0.34)
@@ -287,6 +312,8 @@ def step_bar(parts: list[dict], size: tuple[int, int], total: int, steps: list[i
     cur = 0
     prev = 0
     first = True
+    final = parts[-1]["end"]
+    shown: set[int] = set()
     for i, p in enumerate(parts):
         if steps[i]:
             prev, cur = cur, steps[i]
@@ -303,13 +330,16 @@ def step_bar(parts: list[dict], size: tuple[int, int], total: int, steps: list[i
                 out.append(_fill(rect(0, 0, seg, bh), x, by, s, e, GREY, "", layer=1))
             if k == cur and changed:
                 out.append(_fill(rect(0, 0, seg, bh), x, by, s, e, GOLD, f"\\clip({x:.0f},{by:.0f},{x:.0f},{by + bh:.0f})\\t(120,620,\\clip({x:.0f},{by:.0f},{x + seg:.0f},{by + bh:.0f}))", layer=1))
-        bub = bh * 3.4
-        xc = bx + (cur - 1) * (seg + gap) + seg / 2
-        xp = bx + (prev - 1) * (seg + gap) + seg / 2 if prev else xc
-        yc = by - bub * 0.75
-        move = f"\\move({xp:.0f},{yc:.0f},{xc:.0f},{yc:.0f},0,520)" if changed and prev else f"\\pos({xc:.0f},{yc:.0f})"
-        pop = f"\\fscx60\\fscy60\\t(0,160,\\fscx118\\fscy118)\\t(160,300,\\fscx100\\fscy100)" if changed else ""
-        out.append(_line(2, s, e, f"{{\\an5{move}\\p1\\1c{GOLD}\\bord0\\shad0\\fscx100\\fscy100{pop}}}{circ(bub / 2, bub / 2, bub / 2)}"))
-        out.append(_line(3, s, e, f"{{\\an5{move}\\fs{bub * 0.82:.0f}\\bord0\\shad0\\c{DARK}{pop}}}{cur}"))
+        if steps[i] and steps[i] not in shown:  # the icon of this step appears now, not before
+            shown.add(steps[i])
+            bub = bh * 3.4
+            xc = bx + (cur - 1) * (seg + gap) + seg / 2
+            yc = by - bub * 0.75
+            name = step_icon(p.get("label", ""))
+            if name:
+                out += icon(name, xc, yc, bub, s, final, plate=RED if name == "rec" else GOLD, layer=2)
+            else:
+                out += icon("blank", xc, yc, bub, s, final, layer=2)
+                out.append(_line(5, s, final, f"{{\\an5\\pos({xc:.0f},{yc:.0f})\\fs{bub * 0.7:.0f}\\bord0\\shad0\\c{DARK}}}{cur}"))
         first = False
     return out

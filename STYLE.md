@@ -20,10 +20,14 @@ Claude: read this before writing a plan, a script or captions for the owner. It 
 - `+ Anim dashcam` on the part that explains instant replay (second progress bar: the last minute lights up when the paddle is pressed and becomes a saved clip; it says it is NVIDIA only). Say it in the voice too: NVIDIA's instant replay only works on NVIDIA graphics cards.
 - `+ Anim flow` on the recap (play, record, save, upload, delete: say those words in that order), `+ Anim pull` on the update button part, `+ Anim rec` / `save` / `upload` / `delete` for the moment the voice says it.
 
+## What the owner dislikes (seen in a real render)
+- Spoken captions hiding the phone or the TV in the footage: use `captions: off` and give only the instant replay part `+ Caps spicy`.
+- Numbers in the step bar: use the icons (they appear when the step is reached).
+
 ## Captions and CapCut
 - The owner may add captions in CapCut (better styles and icons). Then the plan says `captions: capcut`: no spoken captions and no highlighted banner from Vibe Edit; the step bar and the animations stay (they move up so the bottom is free). Finish in CapCut LAST: Vibe Edit first, CapCut on top, never the other way round.
 - Too many things at once is tiring: one focus at a time. While an animation plays, only key words are captioned (`calm`); in CapCut keep captions to 1-2 words at the bottom third.
-- Title: "ZERO KEYBOARD CONSOLE SETUP" (broken into two lines automatically).
+- Title: "PC CONSOLE SETUP" (long titles break into two lines automatically).
 
 ## Facts about the owner's setup (never claim anything else)
 - The laptop cannot be turned on from the phone. The owner presses the power button.
