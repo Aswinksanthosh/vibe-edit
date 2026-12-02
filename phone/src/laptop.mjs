@@ -18,5 +18,6 @@ export function readLaptop(file = join(homedir(), '.vibehub', 'config.json')) {
   }
   const name = (typeof c.name === 'string' && cleanName(c.name)) || cleanName(hostname()) || 'Laptop'
   const theme = typeof c.theme === 'string' && THEMES.some((t) => t.id === c.theme) ? c.theme : 'auto'
-  return { name, theme: resolveTheme(theme, name) }
+  const hubPort = Number.isInteger(c.port) && c.port >= 1024 && c.port <= 65535 ? c.port : 8800
+  return { name, theme: resolveTheme(theme, name), hubPort }
 }

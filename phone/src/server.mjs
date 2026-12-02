@@ -46,8 +46,10 @@ function pageFiles() {
   }
   return out
 }
+// Vibe Edit may be shown INSIDE the Vibe Hub page of the same laptop (its top menu), and nowhere else: only the hub's port is allowed as the frame's parent.
+export const cspFor = (hubPort) => `default-src 'self'; img-src 'self' data:; frame-ancestors http://*:${Number(hubPort) || 8800}`
 const HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+  'Content-Security-Policy': cspFor(8800),
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',
@@ -57,7 +59,7 @@ const MAX_PLAN_BODY = 65536 // a pasted plan (up to 30 parts) is bigger than oth
 const MAX_PIECE = 16 * 1024 * 1024 + 1024
 
 const send = (res, status, body, type = 'application/json; charset=utf-8') => {
-  res.writeHead(status, { 'Content-Type': type, ...HEADERS })
+  res.writeHead(status, { 'Content-Type': type, ...HEADERS, ...(res.vibeCsp ? { 'Content-Security-Policy': res.vibeCsp } : {}) })
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body))
 }
 
@@ -123,6 +125,7 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, shots = nul
       if (!isAllowedAddress(req.socket.remoteAddress, config.allow)) return send(res, 403, { error: 'Not allowed from this network.' })
       const url = new URL(req.url ?? '/', 'http://x')
       const ip = req.socket.remoteAddress ?? ''
+      res.vibeCsp = cspFor(laptop().hubPort)
       if (req.method === 'GET') {
         if (url.pathname === '/health') return send(res, 200, 'ok', 'text/plain')
         if (url.pathname === '/theme.css') return send(res, 200, themeCss(laptop().theme), 'text/css; charset=utf-8')
