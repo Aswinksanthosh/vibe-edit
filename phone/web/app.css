@@ -133,3 +133,5 @@ audio.player-audio { width:100%; margin-top:10px; }
 .shotname span { color:var(--dim); }
 .shotcard .row { margin:0; }
 
+#planmake { background:linear-gradient(135deg,#ff2d87,#8a3ffc); border-color:#c04bd8; color:#fff; font-size:1.1rem; letter-spacing:.02em; min-height:54px; }
+#planmake:disabled { opacity:.55; }
