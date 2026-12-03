@@ -164,7 +164,7 @@ def dashcam(s: float, e: float, w: int, h: int, words: list[dict], side: bool = 
     out.append(_fill(rect(0, 0, ww, hb2), xw, yb2, tp, end, GOLD, f"\\clip({xp:.0f},{yb2:.0f},{xp:.0f},{yb2 + hb2:.0f})\\t(0,420,\\clip({xw:.0f},{yb2:.0f},{xp:.0f},{yb2 + hb2:.0f}))", layer=4))
     out.append(_text("1 minute", (xw + xp) / 2, by - zh * 0.18, zh * 0.17, GOLD, tp + 0.15, end, "\\fscx70\\fscy70\\t(0,160,\\fscx100\\fscy100)\\fad(60,0)"))
     px, py, ps = x0 + zw * 0.11, y0 + zh * 0.80, zh * 0.26
-    gone = min(end, tp + 3.4)
+    gone = end  # the paddle icon stays to the end of the part, like the highlighted minute
     out += icon("play", px, py, ps, tp - 0.35, gone)
     out.append(_fill(circ(50, 50, 50), px, py, tp, tp + 0.5, WHITE, f"\\1a&HFF&\\3c{GOLD}\\bord6{_scale(ps * 0.9)}\\t(0,480,{_scale(ps * 1.7)})\\fad(0,480)", layer=6, an=5))
     out.append(_text("Back paddle = save", px + ps * 0.75, py, zh * 0.105, WHITE, tp - 0.25, gone, "\\fad(120,200)", an=4))
