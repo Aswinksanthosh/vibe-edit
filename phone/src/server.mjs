@@ -28,6 +28,7 @@ import { iconText, makeIcon } from './icon.mjs'
 import { readLaptop } from './laptop.mjs'
 import { themeCss } from './themes.mjs'
 import { MAX_ZIP, readZip } from './zip.mjs'
+import { MAX_URLS, downloadShot, shotLinks } from './fetchshot.mjs'
 import { OWN_VOICE, VOICES, VOICE_LABELS, parsePlan, slug } from './plan.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
@@ -107,7 +108,7 @@ function readBody(req, limit = MAX_BODY) {
   })
 }
 
-export function createApp({ config, auth, vibe, laptop = readLaptop, sync = null, invite = null, shots = null, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
+export function createApp({ fetchPic = fetch, config, auth, vibe, laptop = readLaptop, sync = null, invite = null, shots = null, uploads = null, exports = null, projects = null, library = null, queue = null, uploadsDir = '', log = () => {} }) {
   const files = pageFiles()
   /** The saved report of an uploaded video: the id remembered when it was analysed, or (for older ones) the id its file would have. */
   function reportIdFor(u) {
@@ -353,7 +354,31 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, sync = null
           if (!pr) return send(res, 400, { error: 'Open a project first.' })
           const videos = uploads.list(pr.id).filter((u) => u.status === 'done').map((u) => ({ id: u.id, name: u.name, path: uploads.pathOf(u.id) })).filter((v) => v.path)
           if (!videos.length) return send(res, 400, { error: 'There are no videos in this project yet.' })
-          const { plan, errors } = parsePlan(String(body.text ?? '').slice(0, 20000), videos, {
+          // "+ Shot https://raw.githubusercontent.com/...": the laptop downloads the picture once, keeps it as a normal screenshot and the plan then says "Shot N"
+          let planText = String(body.text ?? '').slice(0, 20000)
+          const links = shotLinks(planText)
+          if (links.all.length) {
+            if (!shots) return send(res, 400, { error: 'Screenshots are not available.' })
+            if (links.all.length > MAX_URLS) return send(res, 400, { error: `At most ${MAX_URLS} picture links in one plan.` })
+            const refused = links.all.find((u) => !links.ok.includes(u))
+            if (refused) return send(res, 400, { error: 'Only https://raw.githubusercontent.com/... links can be used for a Shot.' })
+            for (const u of links.ok) {
+              let id = shots.findBySrc(pr.id, u)
+              if (!id) {
+                try {
+                  const r = shots.add(await downloadShot(u, fetchPic), u.split('/').pop(), pr.id, u)
+                  if (r.error) return send(res, 400, { error: `${u.split('/').pop()}: ${r.error}` })
+                  id = r.id
+                  log(`screenshot downloaded from a link: ${id}\n`)
+                } catch (e) {
+                  return send(res, 400, { error: e.message })
+                }
+              }
+              const number = shots.list(pr.id).find((s) => s.id === id)?.number
+              planText = planText.replace(new RegExp(`\\bShot\\s+${u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi'), `Shot ${number}`)
+            }
+          }
+          const { plan, errors } = parsePlan(planText, videos, {
             voice: VOICES.includes(body.voice) || body.voice === OWN_VOICE ? body.voice : undefined,
             speed: Number(body.speed) >= 0.8 && Number(body.speed) <= 1.3 ? Number(body.speed) : undefined,
             sound: body.sound === 'quiet' ? 'quiet' : body.sound === 'off' ? 'off' : undefined,

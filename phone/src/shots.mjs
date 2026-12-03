@@ -39,7 +39,7 @@ export function createShots({ dir, now = Date.now }) {
 
   let lastCreated = all().reduce((m, s) => Math.max(m, s.created), 0)
 
-  function add(buf, name, project = '') {
+  function add(buf, name, project = '', src = '') {
     if (!Buffer.isBuffer(buf) || !buf.length) return { error: 'That picture is empty.' }
     if (buf.length > MAX_SHOT) return { error: 'That picture is too big (the most is 12 MB).' }
     const ext = imageType(buf)
@@ -48,7 +48,7 @@ export function createShots({ dir, now = Date.now }) {
     writeFileSync(join(dir, `${id}${ext}`), buf)
     const created = Math.max(now(), lastCreated + 1) // pictures added within the same millisecond (a whole zip) still get their order
     lastCreated = created
-    const m = { id, ext, name: cleanTitle(name), project: String(project ?? ''), created, size: buf.length }
+    const m = { id, ext, name: cleanTitle(name), project: String(project ?? ''), created, size: buf.length, ...(src ? { src: String(src).slice(0, 300) } : {}) }
     writeFileSync(join(dir, `${id}.json`), JSON.stringify(m))
     return { id }
   }
@@ -66,5 +66,7 @@ export function createShots({ dir, now = Date.now }) {
     rmSync(join(dir, `${id}.json`), { force: true })
     return true
   }
-  return { add, list, pathOf, remove }
+  /** The picture of this project that came from this link earlier (so a plan can be used again without downloading twice). */
+  const findBySrc = (project, src) => all().find((m) => m.project === String(project ?? '') && m.src === src)?.id ?? null
+  return { add, list, pathOf, remove, findBySrc }
 }
