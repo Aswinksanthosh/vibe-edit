@@ -172,3 +172,6 @@ $('vcopy').addEventListener('click', async () => {
 })
 
 if (!key) vSay('Open the pairing link from your laptop (run Pair-Phone.cmd and scan the QR code).', true)
+
+// the progress block sticks to the top; the jump bar of a project sticks right under it
+if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--stick', `${$('vstick').offsetHeight}px`)).observe($('vstick'))
