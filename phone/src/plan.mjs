@@ -32,7 +32,7 @@ const SHOT = /^(?:shot|screenshot|image|pic|picture)\s*#?(\d+)((?:\s*(?:tap|@)\s
 const MAX_TAPS = 6
 // `+ Anim dashcam`: a small explainer animation drawn over the part (see anims.py). Fixed names only; the part's own words never reach the drawing code except as captions.
 const ANIM = /^anim(?:ation)?\s*[:#]?\s*([a-z]+)$/i
-export const ANIMS = { dashcam: 'dashcam', flow: 'flow', routine: 'flow', pull: 'pull', update: 'pull', git: 'pull', rec: 'rec', record: 'rec', save: 'save', upload: 'upload', delete: 'delete' }
+export const ANIMS = { dashcam: 'dashcam', flow: 'flow', routine: 'flow', pull: 'pull', update: 'pull', git: 'pull', rec: 'rec', record: 'rec', replay: 'replay', paddle: 'paddle', paddles: 'paddle', save: 'save', upload: 'upload', delete: 'delete' }
 const MAX_ANIMS = 3
 // `+ Gameplay`: the clip plays at normal speed with its OWN sound and no voice-over (the line may be empty)
 const GAMEPLAY = /^(?:gameplay|game play|original sound|own sound)$/i

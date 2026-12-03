@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import captions as C
 
-NAMES = ("dashcam", "flow", "pull", "rec", "save", "upload", "delete")
+NAMES = ("dashcam", "flow", "pull", "rec", "save", "upload", "delete", "replay", "paddle")
 
 DARK = "&H00141414&"
 PANEL = "&H00241A12&"
@@ -120,7 +120,7 @@ def zone(w: int, h: int, side: bool = False, layout: str = "") -> tuple[float, f
     if h > w:
         return w / 2, h * 0.825, w * 0.90, h * 0.20
     width = w * (0.62 if side else 0.80)
-    return (width / 2 + w * 0.04) if side else w / 2, h * 0.55, width, h * 0.20
+    return (width / 2 + w * 0.04) if side else w / 2, h * 0.55, width, h * 0.26
 
 
 def _arrow_blink(x: float, y: float, r: float, a: float, b: float) -> list[str]:
@@ -129,6 +129,11 @@ def _arrow_blink(x: float, y: float, r: float, a: float, b: float) -> list[str]:
         out.append(_fill(circ(r, r, r), x - r, y - r, t, min(b, t + 0.55), RED, layer=4))
         t += 1.0
     return out
+
+
+def flash(t: float, w: int, h: int) -> list[str]:
+    """A quick white flash over the whole picture: something just happened."""
+    return [_fill(rect(0, 0, w, h), 0, 0, t, t + 0.3, WHITE, "\\1a&H60&\\fad(0,300)", layer=8)]
 
 
 def dashcam(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "") -> list[str]:
@@ -143,7 +148,7 @@ def dashcam(s: float, e: float, w: int, h: int, words: list[dict], side: bool = 
     tag_w, tag_h = zw * 0.30, zh * 0.17  # "Needs NVIDIA": NVIDIA's instant replay only works on NVIDIA graphics cards
     out.append(_fill(rect(0, 0, tag_w, tag_h), x0 + zw * 0.96 - tag_w, y0 + zh * 0.05, s + 0.25, end, NV_GREEN, "\\fad(250,250)", layer=3))
     out.append(_text("Needs NVIDIA", x0 + zw * 0.96 - tag_w / 2, y0 + zh * 0.05 + tag_h / 2, zh * 0.115, DARK, s + 0.25, end, "\\bord0\\fad(250,250)"))
-    bx, bw, by, bh = x0 + zw * 0.05, zw * 0.90, y0 + zh * 0.47, zh * 0.17
+    bx, bw, by, bh = x0 + zw * 0.05, zw * 0.90, y0 + zh * 0.42, zh * 0.15
     out.append(_fill(rect(0, 0, bw, bh), bx, by, s + 0.2, end, GREY, "\\fad(250,250)", layer=3))
     t0, t1 = s + 0.5, max(s + 0.9, e - 0.5)
     xe = bx + bw * 0.86
@@ -163,11 +168,13 @@ def dashcam(s: float, e: float, w: int, h: int, words: list[dict], side: bool = 
     # the highlighted last minute STAYS on the bar until the part ends, with "1 minute" written above it
     out.append(_fill(rect(0, 0, ww, hb2), xw, yb2, tp, end, GOLD, f"\\clip({xp:.0f},{yb2:.0f},{xp:.0f},{yb2 + hb2:.0f})\\t(0,420,\\clip({xw:.0f},{yb2:.0f},{xp:.0f},{yb2 + hb2:.0f}))", layer=4))
     out.append(_text("1 minute", (xw + xp) / 2, by - zh * 0.18, zh * 0.17, GOLD, tp + 0.15, end, "\\fscx70\\fscy70\\t(0,160,\\fscx100\\fscy100)\\fad(60,0)"))
-    px, py, ps = x0 + zw * 0.11, y0 + zh * 0.80, zh * 0.26
+    px, py, ps = x0 + zw * 0.12, y0 + zh * 0.80, zh * 0.36
     gone = end  # the paddle icon stays to the end of the part, like the highlighted minute
     out += icon("play", px, py, ps, tp - 0.35, gone)
     out.append(_fill(circ(50, 50, 50), px, py, tp, tp + 0.5, WHITE, f"\\1a&HFF&\\3c{GOLD}\\bord6{_scale(ps * 0.9)}\\t(0,480,{_scale(ps * 1.7)})\\fad(0,480)", layer=6, an=5))
-    out.append(_text("Back paddle = save", px + ps * 0.75, py, zh * 0.105, WHITE, tp - 0.25, gone, "\\fad(120,200)", an=4))
+    out.append(_text("Back paddle = save", px + ps * 0.62, py, zh * 0.15, WHITE, tp - 0.25, gone, "\\fad(120,200)", an=4))
+    out += flash(tp, w, h)
+    out.append(_text("Saved!", x0 + zw * 0.5, y0 - zh * 0.18, zh * 0.34, GOLD, tp, tp + 1.6, "\\fscx60\\fscy60\\t(0,140,\\fscx118\\fscy118)\\t(140,260,\\fscx100\\fscy100)\\fad(0,350)", layer=7))
     chip_w, chip_h = zw * 0.15, zh * 0.2
     ccx, ccy = x0 + zw * 0.84, y0 + zh * 0.80
     ct = min(tp + 1.4, end - 0.6)
@@ -268,12 +275,42 @@ def single(kind: str, s: float, e: float, w: int, h: int, words: list[dict], sid
     return out
 
 
+def paddle(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "") -> list[str]:
+    """The gamepad icon with "back paddle = save", big, for the whole part (so people see WHICH button saves the replay)."""
+    cx, cy, zw, zh = zone(w, h, side, layout)
+    size = zh * 0.5
+    x = cx - zw / 2 + size * 0.7
+    out = icon("play", x, cy, size, s + 0.2, e - 0.1)
+    out.append(_fill(PLATE, x, cy, s + 0.5, s + 1.1, WHITE, f"\\1a&HFF&\\3c{GOLD}\\bord7{_scale(size * 0.9)}\\t(0,560,{_scale(size * 1.7)})\\fad(0,560)", layer=6, an=5))
+    out.append(_text("Back paddle", x + size * 0.7, cy - size * 0.2, size * 0.36, WHITE, s + 0.35, e - 0.1, "\\fad(120,0)", an=4))
+    out.append(_text("= save the replay", x + size * 0.7, cy + size * 0.22, size * 0.3, GOLD, s + 0.5, e - 0.1, "\\fad(120,0)", an=4))
+    return out
+
+
+def replay(s: float, e: float, w: int, h: int, words: list[dict], side: bool = False, layout: str = "") -> list[str]:
+    """For a clip that IS a saved instant replay: a flash, a big SAVED!, and a badge that says what this is, so nobody mistakes it for a normal recording."""
+    cx, cy, zw, zh = zone(w, h, side, layout)
+    d = e - s
+    out = flash(s + 0.1, w, h)
+    out.append(_text("Saved!", cx, cy - zh * 0.55, zh * 0.5, GOLD, s + 0.1, min(e - 0.1, s + 1.9), "\\fscx60\\fscy60\\t(0,140,\\fscx118\\fscy118)\\t(140,260,\\fscx100\\fscy100)\\fad(0,400)", layer=7))
+    bw, bh = zw * 0.7, zh * 0.62
+    out.append(_fill(rect(0, 0, bw, bh), cx - bw / 2, cy - bh / 2 + zh * 0.15, s + 0.2, e - 0.1, PANEL, "\\1a&H38&\\fad(200,200)", layer=2))
+    out += _arrow_blink(cx - bw / 2 + zh * 0.12, cy + zh * 0.15 - bh * 0.22, zh * 0.05, s + 0.3, e - 0.1)
+    out.append(_text("Instant replay", cx, cy + zh * 0.15 - bh * 0.2, zh * 0.2, WHITE, s + 0.3, e - 0.1, "\\fad(150,150)"))
+    out.append(_text("Saved clip: the last 1 minute", cx, cy + zh * 0.15 + bh * 0.2, zh * 0.14, GOLD, s + 0.4, e - 0.1, "\\fad(150,150)"))
+    return out
+
+
 def events(name: str, s: float, e: float, size: tuple[int, int], words: list[dict], side: bool = False, layout: str = "", state: dict | None = None) -> list[str]:
     w, h = size
     if e - s < 1.2:
         return []
     if name == "dashcam":
         return dashcam(s, e, w, h, words, side, layout)
+    if name == "paddle":
+        return paddle(s, e, w, h, words, side, layout)
+    if name == "replay":
+        return replay(s, e, w, h, words, side, layout)
     if name == "flow":
         return flow(s, e, w, h, words, side, layout)
     if name == "pull":

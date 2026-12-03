@@ -72,6 +72,7 @@ class Animations(unittest.TestCase):
         self.assertGreater(cy_v - zh_v / 2, 1920 * 0.70, "in a tall video it sits under the captions")
         self.assertGreater(cy_h - zh_h / 2, 1080 * 0.31, "in a wide video it sits under the highlighted caption")
         self.assertLess(cy_h + zh_h / 2, 1080 * 0.72, "and above the captions")
+        self.assertGreaterEqual(zh_h, 1080 * 0.25, "big enough to read")
         self.assertLess(anims.zone(1920, 1080, side=True)[2], anims.zone(1920, 1080)[2])
 
     def test_the_capcut_layout_moves_the_animations_up_so_the_bottom_is_free_for_captions(self):
