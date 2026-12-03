@@ -38,6 +38,14 @@ describe('every project has its own exports', () => {
     assert.deepEqual(await list({ project: b.id }), ['Beta-reel.mp4'])
     assert.deepEqual(await list({ project: 'nope' }), [])
   })
+  test('the progress page can ask which video is being made: nothing yet means null, and it needs the key', async () => {
+    const ask = (k) => fetch(`http://127.0.0.1:${port}/api/job/current`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(k ? { Authorization: `Bearer ${k}` } : {}) }, body: '{}' })
+    assert.equal((await ask('')).status, 401)
+    assert.deepEqual(await (await ask(key)).json(), { job: null })
+    const page = await fetch(`http://127.0.0.1:${port}/progress.html`)
+    assert.equal(page.status, 200)
+    assert.match(await page.text(), /Video progress/)
+  })
   test('the Graphics tab only lists files that are no project render', async () => {
     assert.deepEqual(await list({ scope: 'graphics' }), ['voice-test.wav'])
     assert.equal((await list({})).length, 5, 'without a project or scope: everything (as before)')

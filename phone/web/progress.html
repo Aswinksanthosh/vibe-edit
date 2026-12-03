@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e1116">
+<title>Video progress</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<h1>Video progress</h1>
+<p class="hint">This page follows the video the laptop is making. Leave it open, switch apps, come back: it keeps trying by itself, no reload needed.</p>
+<div id="pcard" class="card">
+  <h2 id="ptitle2">Looking...</h2>
+  <progress id="pbar2" max="100" value="0"></progress>
+  <p id="pstep2"></p>
+  <p id="pnote" class="hint small-hint"></p>
+  <div class="row">
+    <button id="pstop2" type="button" class="danger" hidden>Stop</button>
+    <a id="pback" class="btn" href="/">Back to Vibe Edit</a>
+  </div>
+</div>
+<script src="progress.js"></script>
+</body>
+</html>

@@ -139,6 +139,9 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
     return j ? { id: j.id, url: j.url, status: j.status, seconds: Math.round((now() - j.started) / 1000), progress: j.progress, percent: j.percent, report: j.report, error: j.error } : null
   }
 
+  /** The job that is running now, or else the most recent one (so a page opened later can still show how it ended). */
+  const current = () => (running ? job(running) : jobs.size ? job([...jobs.keys()].pop()) : null)
+
   function reports() {
     let ids
     try {
@@ -186,5 +189,5 @@ export function createVibe({ dir, command, graphics = null, hosts = DEFAULT_HOST
     return { removed: n }
   }
 
-  return { outDir: out, start, startFile, startGraphicsTest, startVoiceTest, startRender, stop, remove, clear, job, reports, report, transcript, hasReport, available, running: () => (running ? jobs.get(running) : null) }
+  return { current, outDir: out, start, startFile, startGraphicsTest, startVoiceTest, startRender, stop, remove, clear, job, reports, report, transcript, hasReport, available, running: () => (running ? jobs.get(running) : null) }
 }

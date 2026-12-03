@@ -272,6 +272,8 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, sync = null
           log(r.error ? `analyze refused: ${r.error}\n` : `analyze started ${r.id}\n`)
           return send(res, r.error ? 400 : 200, r)
         }
+        case '/api/job/current':
+          return send(res, 200, { job: vibe.current() ? { ...vibe.current(), report: '' } : null })
         case '/api/job': {
           const j = vibe.job(body.id)
           return j ? send(res, 200, { ...j, report: cleanReport(j.report) }) : send(res, 404, { error: 'Unknown job.' })

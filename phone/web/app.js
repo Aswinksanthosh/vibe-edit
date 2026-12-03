@@ -3,6 +3,7 @@
 // vSay, showReport, follow, afterJob, registerTab. The pairing key lives in the address (?k=KEY) and is sent in a header.
 const key = new URLSearchParams(location.search).get('k') || ''
 const $ = (id) => document.getElementById(id)
+if (key) $('pprog').href = `progress.html?k=${encodeURIComponent(key)}`
 if (key) $('manifest').href = `manifest.webmanifest?k=${encodeURIComponent(key)}`
 
 async function api(path, body = {}) {
