@@ -71,10 +71,26 @@ function setBusy(on) {
   if (!on) currentJob = ''
 }
 
+let pendingRetry = null
+function showRetry(fn) {
+  pendingRetry = fn
+  $('vretry').hidden = false
+  $('vretry').onclick = () => {
+    $('vretry').hidden = true
+    pendingRetry = null
+    fn()
+  }
+}
+// coming back to the page (for example after another app) tries again by itself
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && pendingRetry) $('vretry').click()
+})
+
 /** Follows a job until it ends. Resolves with the final job object, or null if contact was lost. */
 async function follow(id) {
   currentJob = id
   setBusy(true)
+  $('vretry').hidden = true
   let last = null
   try {
     for (;;) {
@@ -89,7 +105,8 @@ async function follow(id) {
       break
     }
   } catch (err) {
-    vSay(`${err.message} (the laptop may still be working: reopen this page in a minute)`, true)
+    vSay(`${err.message} (the laptop may still be working)`, true)
+    showRetry(() => follow(id))
     last = null
   }
   setBusy(false)
