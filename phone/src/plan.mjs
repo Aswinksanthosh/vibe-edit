@@ -34,6 +34,8 @@ const MAX_TAPS = 6
 const ANIM = /^anim(?:ation)?\s*[:#]?\s*([a-z]+)$/i
 export const ANIMS = { dashcam: 'dashcam', flow: 'flow', routine: 'flow', pull: 'pull', update: 'pull', git: 'pull', rec: 'rec', record: 'rec', save: 'save', upload: 'upload', delete: 'delete' }
 const MAX_ANIMS = 3
+// `+ Gameplay`: the clip plays at normal speed with its OWN sound and no voice-over (the line may be empty)
+const GAMEPLAY = /^(?:gameplay|game play|original sound|own sound)$/i
 // `+ Caps spicy`: this part's spoken words get their own caption style (spicy, keywords or classic), also when the plan says captions: off
 const CAPS = /^caps?\s*[:#]?\s*(spicy|keywords|classic|on)$/i
 const RANGE = new RegExp(String.raw`^\s*(?:(v(?:ideo)?\s*\d+|#\d+|\S.*?)\s+)?(${T})\s*(?:-|\u2013|\u2014|to)\s*(${T})\s*$`, 'i')
@@ -134,14 +136,18 @@ export function parsePlan(text, videos, options = {}, shotList = []) {
     script = clean(script.join(' | '))
     const pieces = sources.split(/\s*(?:\+|;|&|\band\b)\s*/i).map((p) => p.trim()).filter(Boolean)
     if (!pieces.length || !pieces.some((p) => RANGE.test(p))) return // a header row or a separator row
-    if (!script) emptyLines.push(line) // fine when the video's own voice is kept (checked after all lines are read)
     if (script.length > MAX_LINE) {
       errors.push(`Line ${line}: the voice-over line is too long (over ${MAX_LINE} letters). Split it into two parts.`)
       return
     }
-    const part = { label: clean(label) || String(parts.length + 1), text: script, caption, ranges: [], shots: [], anims: [], caps: '' }
+    const part = { label: clean(label) || String(parts.length + 1), text: script, caption, ranges: [], shots: [], anims: [], caps: '', play: false }
+    if (!script && !pieces.some((p) => GAMEPLAY.test(p))) emptyLines.push(line) // fine when the video's own voice is kept, or for a gameplay part
     let current = null
     for (const piece of pieces) {
+      if (GAMEPLAY.test(piece)) {
+        part.play = true
+        continue
+      }
       const cp = CAPS.exec(piece)
       if (cp) {
         part.caps = cp[1].toLowerCase() === 'on' ? 'classic' : cp[1].toLowerCase()

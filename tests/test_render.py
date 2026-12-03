@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import re
 import subprocess
 import sys
 import tempfile
@@ -317,6 +318,28 @@ class Rendering(unittest.TestCase):
         plan = {"voice": "original", "shape": "horizontal", "reframe": "fit", "captions": False, "badges": False, "parts": [{**part, "ranges": [{**part["ranges"][0], "segments": [{"start": 1.0, "end": 3.0, "text": "tap one"}]}]}]}
         res = render.render(plan, self.dir / "taps", "s", lambda *a: None)
         self.assertAlmostEqual(res["seconds"], 8.0, delta=0.3)
+
+    def test_a_gameplay_part_plays_at_normal_speed_with_its_own_sound_and_no_voice(self):
+        spoken = []
+
+        def listening(text, voice_id, speed, progress):
+            spoken.append(text)
+            return fake_synth(text, voice_id, speed, progress)
+
+        p = self.plan()
+        p["parts"].append({"label": "Gameplay", "text": "", "play": True, "ranges": [{"file": self.clips[0], "name": "V1.mp4", "start": 5.0, "end": 9.0}]})
+        res = render.render(p, self.dir / "play", "r", lambda *a: None, synth=listening)
+        last = res["parts"][-1]
+        self.assertEqual((last["speed"], last["slot_seconds"]), (1.0, 4.0), "normal speed, as long as the clip")
+        self.assertNotIn("", spoken, "nothing is spoken for it")
+        self.assertEqual(len(spoken), 3)
+        start = sum(x["slot_seconds"] for x in res["parts"][:-1])
+
+        def level(t0, t1):
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-ss", str(t0), "-t", str(t1 - t0), "-i", str(res["file"]), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True)
+            return float(re.findall(r"mean_volume: (-?[0-9.]+) dB", r.stderr)[-1])
+
+        self.assertGreater(level(start + 0.5, start + 3.5), -60, "the clip's sound is heard")
 
     def test_original_sound_can_be_kept_quietly(self):
 

@@ -203,7 +203,7 @@ def part_video_cmd(ranges: list[dict], factor: float, target: float, w: int, h: 
     return ff(*ins, "-filter_complex", graph, "-map", final, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", str(out))
 
 
-def part_audio_cmd(ranges: list[dict], has_audio: list[bool], factor: float, target: float, out: Path) -> list[str]:
+def part_audio_cmd(ranges: list[dict], has_audio: list[bool], factor: float, target: float, out: Path, gain: float = 1.0) -> list[str]:
     """The original sound of one part, sped like its video, as a 48 kHz stereo wav exactly `target` seconds long."""
     ins: list[str] = []
     chains = []
@@ -216,7 +216,7 @@ def part_audio_cmd(ranges: list[dict], has_audio: list[bool], factor: float, tar
             ins += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
             chains.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
     joined = "".join(f"[a{i}]" for i in range(len(ranges)))
-    graph = ";".join(chains) + f";{joined}concat=n={len(ranges)}:v=0:a=1[c];[c]{atempo_chain(factor)},apad=whole_dur={target:.3f},atrim=duration={target:.3f}[a]"
+    graph = ";".join(chains) + f";{joined}concat=n={len(ranges)}:v=0:a=1[c];[c]{atempo_chain(factor)},apad=whole_dur={target:.3f},atrim=duration={target:.3f},volume={gain:.3f}[a]"
     return ff(*ins, "-filter_complex", graph, "-map", "[a]", "-ar", "48000", "-ac", "2", str(out))
 
 
@@ -252,6 +252,7 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
     mode = plan.get("reframe", "fit")
     own = plan.get("voice") == "original"  # keep the video's own voice (and caption it from its transcript) instead of a new voice-over
     quiet = plan.get("sound") == "quiet" and not own
+    play = (not own) and any(p.get("play") for p in parts)  # a `+ Gameplay` part keeps the clip's own sound at normal speed and volume
     vname = plan.get("voice", voice_mod.DEFAULT_VOICE)
     speed = float(plan.get("speed", 1.0))
     zoom = plan.get("zoom", "off") if plan.get("zoom") in ("off", "slow", "punch") else "off"
@@ -292,6 +293,14 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
                 targets.append(src)
                 all_marks.append(original_marks(part))
                 continue
+            if part.get("play"):  # gameplay with its own sound: no voice, the clip at 1x
+                src = sum(r["end"] - r["start"] for r in part["ranges"])
+                voice_secs.append(src)
+                targets.append(src)
+                all_marks.append([])
+                voice_chunks.append(np.zeros(int(24000 * src), dtype=np.float32))
+                sr = 24000
+                continue
             progress(15 + 25 * i / len(parts), f"Speaking part {i + 1} of {len(parts)}")
             got = synth(part["text"], vname, speed, progress)
             samples, sr = got[0], got[1]
@@ -314,9 +323,10 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
             vid = work / f"part{i}.mp4"
             run(part_video_cmd(part["ranges"], f, targets[i], w, h, mode, vid, part.get("shots"), zoom, i), f"Cutting part {i + 1}")
             video_parts.append(vid)
-            if quiet or own:
+            if quiet or own or play:
                 aud = work / f"part{i}.wav"
-                run(part_audio_cmd(part["ranges"], [info[r["file"]]["has_audio"] for r in part["ranges"]], f, targets[i], aud), f"The original sound of part {i + 1}")
+                gain = 1.0 if (own or part.get("play")) else (0.12 if quiet else 0.0)
+                run(part_audio_cmd(part["ranges"], [info[r["file"]]["has_audio"] for r in part["ranges"]], f, targets[i], aud, gain), f"The original sound of part {i + 1}")
                 audio_parts.append(aud)
             results.append({"label": part.get("label", str(i + 1)), "voice_seconds": round(voice_secs[i], 2), "source_seconds": round(src, 2), "speed": round(f, 2), "slot_seconds": round(targets[i], 2)})
 
@@ -328,16 +338,16 @@ def render(plan: dict, out_dir: Path, base_name: str, progress: Progress, synth=
         out_dir.mkdir(parents=True, exist_ok=True)
         cmd_in = ["-f", "concat", "-safe", "0", "-i", str(listing)]
         # the sound: the new voice (or the video's own voice), optionally with the original sound quiet under it, then a music bed
-        if own or quiet:
+        if own or quiet or play:
             bg_list = work / "bg.txt"
             bg_list.write_text("".join(f"file '{p.as_posix()}'\n" for p in audio_parts), encoding="utf-8")
         if own:
             cmd_in += ["-f", "concat", "-safe", "0", "-i", str(bg_list)]
             vo = "[1:a]aresample=48000,aformat=channel_layouts=stereo[vo]"
             n_in = 2
-        elif quiet:
+        elif quiet or play:
             cmd_in += ["-i", str(voice_wav), "-f", "concat", "-safe", "0", "-i", str(bg_list)]
-            vo = "[1:a]aresample=48000,aformat=channel_layouts=stereo[v];[2:a]volume=0.12[b];[v][b]amix=inputs=2:duration=first:normalize=0[vo]"
+            vo = "[1:a]aresample=48000,aformat=channel_layouts=stereo[v];[2:a]anull[b];[v][b]amix=inputs=2:duration=first:normalize=0[vo]"
             n_in = 3
         else:
             cmd_in += ["-i", str(voice_wav)]

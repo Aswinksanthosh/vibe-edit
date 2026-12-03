@@ -165,6 +165,11 @@ describe('reading the plan', () => {
     assert.equal(parsePlan('| Video 1 0:00-0:05 + Caps on | hi |', videos).plan.parts[0].caps, 'classic')
     assert.equal(parsePlan('| Video 1 0:00-0:05 | hi |', videos).plan.parts[0].caps, '')
   })
+  test('+ Gameplay keeps the clip at normal speed with its own sound, and needs no voice-over line', () => {
+    const r = parsePlan('| Play | Video 1 0:30-0:35 + Gameplay | | LOOK |\n| Talk | Video 1 0:00-0:05 | hello there |', videos).plan
+    assert.deepEqual(r.parts.map((p) => [p.play, p.text]), [[true, ''], [false, 'hello there']])
+    assert.match(parsePlan('| Talk | Video 1 0:00-0:05 | |', videos).errors[0], /no voice-over line/)
+  })
   test('an ambiguous file name is not guessed', () => {
     const vs = [{ id: 'a'.repeat(12), name: 'clip.mp4', path: '/a' }, { id: 'b'.repeat(12), name: 'clip.mov', path: '/b' }]
     assert.match(parsePlan('| clip 0:00-0:05 | hi |', vs).errors[0], /more than one video/)
