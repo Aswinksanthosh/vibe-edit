@@ -794,3 +794,15 @@ $('pdelproj').addEventListener('click', async () => {
 afterJob.push(() => cur && !$('p-project').hidden && updateBar())
 tabsOpened.add('projects')
 if (key) loadProjects()
+
+// ---- the jump bar at the top of a project: Videos, Screenshots, Make the video, Results ----------------------------------
+document.querySelectorAll('[data-jump]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const id = b.dataset.jump
+    if (id === 'results') return showTab('graphics')
+    const el = $(id)
+    if (!el || el.hidden) return
+    el.querySelector('details')?.setAttribute('open', '')
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }),
+)
