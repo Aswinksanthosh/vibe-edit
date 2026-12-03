@@ -35,6 +35,11 @@ function when(ms) {
 function vSay(text, bad = false) {
   $('vstatus').textContent = text
   $('vstatus').className = bad ? 'bad' : ''
+  // a lost connection always comes with a Retry button that picks the running video up again
+  if (bad && /did not answer/.test(text) && currentJob) {
+    const id = currentJob
+    showRetry(() => follow(id))
+  }
 }
 
 function showReport(text) {
