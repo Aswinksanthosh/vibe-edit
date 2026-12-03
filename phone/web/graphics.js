@@ -2,14 +2,13 @@
 // The Graphics tab: the motion graphics test and the files the laptop made (play, download, delete).
 async function loadExports() {
   try {
-    paintExports((await api('/api/exports/list')).files)
+    paintExports((await api('/api/exports/list', { scope: 'graphics' })).files, $('vexports'), loadExports)
   } catch {
     // the list is a convenience
   }
 }
 
-function paintExports(files) {
-  const box = $('vexports')
+function paintExports(files, box, reload) {
   box.replaceChildren()
   if (!files.length) {
     const p = document.createElement('p')
@@ -67,7 +66,7 @@ function paintExports(files) {
       if (!confirm(`Delete this file from the laptop?\n${f.name}`)) return
       try {
         await api('/api/exports/delete', { name: f.name })
-        loadExports()
+        reload()
       } catch (err) {
         vSay(err.message, true)
       }

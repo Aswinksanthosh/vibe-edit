@@ -383,6 +383,7 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, sync = null
           const file = join(dir, `${randomBytes(6).toString('hex')}.json`)
           writeFileSync(file, JSON.stringify({ name: pr.name, ...plan }))
           const r = vibe.startRender(file, `${slug(pr.name)}-reel`)
+          if (!r.error) exports?.claim(`${slug(pr.name)}-reel`, pr.id)
           log(r.error ? `render refused: ${r.error}\n` : `render started ${r.id}: ${plan.parts.length} parts, voice ${plan.voice}\n`)
           return send(res, r.error ? 400 : 200, r.error ? r : { ...r, parts: plan.parts.length })
         }
@@ -392,7 +393,12 @@ export function createApp({ config, auth, vibe, laptop = readLaptop, sync = null
           return send(res, r.error ? 400 : 200, r)
         }
         case '/api/exports/list':
-          return send(res, exports ? 200 : 404, exports ? { files: exports.list() } : { error: 'Not available.' })
+          if (!exports) return send(res, 404, { error: 'Not available.' })
+          if (body.project) {
+            const pr = projects?.get(String(body.project))
+            return send(res, 200, { files: pr ? exports.forProject(pr.id, `${slug(pr.name)}-reel`) : [] }) // each project has its own exports
+          }
+          return send(res, 200, { files: body.scope === 'graphics' ? exports.others() : exports.list() })
         case '/api/exports/delete': {
           const ok = Boolean(exports?.remove(body.name))
           if (ok) log(`export deleted ${body.name}\n`)

@@ -4,7 +4,7 @@
  * anything else. `rangeOf` supports the "Range" header so a phone can play and seek without downloading everything first.
  */
 
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const NAME = /^\w[\w .()-]{0,99}\.(mp4|webm|mov|wav|mp3)$/i // starts with a letter or digit: no hidden files, no '..'
@@ -35,7 +35,28 @@ export function createExports({ dir }) {
     rmSync(p, { force: true })
     return !existsSync(p)
   }
-  return { list, pathOf, typeOf, remove }
+  // which project a render belongs to: the file-name start of its renders -> the project id (kept in a small hidden file, so a renamed project keeps its exports)
+  const metaFile = join(dir, '.projects.json')
+  const readMeta = () => {
+    try {
+      return JSON.parse(readFileSync(metaFile, 'utf8'))
+    } catch {
+      return {}
+    }
+  }
+  const claim = (prefix, project) => {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(metaFile, JSON.stringify({ ...readMeta(), [String(prefix)]: String(project) }))
+  }
+  /** The renders of one project: names starting with its current prefix, or with a prefix it claimed earlier. */
+  const forProject = (project, prefix) => {
+    const m = readMeta()
+    const mine = new Set([prefix, ...Object.keys(m).filter((k) => m[k] === project)])
+    return list().filter((f) => [...mine].some((p) => f.name.startsWith(p)))
+  }
+  /** Files that are not a project's render (the voice test, the graphics test). */
+  const others = () => list().filter((f) => !/-reel/.test(f.name))
+  return { list, pathOf, typeOf, remove, claim, forProject, others }
 }
 
 /** "bytes=START-END" / "bytes=START-" / "bytes=-SUFFIX" -> { start, end } (inclusive), 'bad' if impossible, null if no Range header. */

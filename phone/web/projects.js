@@ -106,6 +106,7 @@ async function loadClips() {
     clips = (await api('/api/upload/list', { project: cur.id })).files
     paintClips()
     loadShots()
+    loadProjectExports()
   } catch (err) {
     vSay(err.message, true)
   }
@@ -792,6 +793,7 @@ $('pdelproj').addEventListener('click', async () => {
 })
 
 afterJob.push(() => cur && !$('p-project').hidden && updateBar())
+afterJob.push(() => cur && !$('p-project').hidden && loadProjectExports())
 tabsOpened.add('projects')
 if (key) loadProjects()
 
@@ -799,10 +801,19 @@ if (key) loadProjects()
 document.querySelectorAll('[data-jump]').forEach((b) =>
   b.addEventListener('click', () => {
     const id = b.dataset.jump
-    if (id === 'results') return showTab('graphics')
     const el = $(id)
     if (!el || el.hidden) return
     el.querySelector('details')?.setAttribute('open', '')
     el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }),
 )
+
+// ---- the exports of this project -----------------------------------------------------------------------------------------
+async function loadProjectExports() {
+  if (!cur) return
+  try {
+    paintExports((await api('/api/exports/list', { project: cur.id })).files, $('pexlist'), loadProjectExports)
+  } catch {
+    // the list is a convenience
+  }
+}

@@ -96,7 +96,7 @@
       <button type="button" data-jump="pclips">Videos</button>
       <button type="button" data-jump="pshots">Screenshots</button>
       <button type="button" data-jump="pplan" class="make">Generate video</button>
-      <button type="button" data-jump="results">Results</button>
+      <button type="button" data-jump="pexports" class="exp">Exports</button>
     </nav>
 
     <div id="pbar" class="selbar" hidden>
@@ -225,6 +225,14 @@
       </details>
     </div>
 
+    <div id="pexports" class="card">
+      <details class="fold" open>
+        <summary><h3 class="inner">Exports of this project</h3></summary>
+        <p class="hint small-hint">The videos the laptop generated for THIS project: play, download or delete. A new one appears here by itself when it is ready.</p>
+        <div id="pexlist"></div>
+      </details>
+    </div>
+
     <div id="pfoot" class="row">
       <button id="prename" type="button" class="small">Rename project</button>
       <button id="pdelproj" type="button" class="danger small">Delete project</button>
@@ -256,7 +264,7 @@
   <h2 class="sect">Voices</h2>
   <button id="vtest" type="button" class="wide">Voice test</button>
   <p class="hint small-hint">Says one sentence in several free English male voices, so you can play them below and choose one. The first time it downloads the voice (about 120 MB).</p>
-  <h2 class="sect">Made by the laptop</h2>
+  <h2 class="sect">Voice and graphics test files</h2>
   <div id="vexports"></div>
 </div>
 
