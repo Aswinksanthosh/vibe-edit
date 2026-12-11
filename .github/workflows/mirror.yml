@@ -1,0 +1,41 @@
+# Copies every push to a second GitHub account (a backup / second home for the code).
+# Needs, in this repo's Settings > Secrets and variables > Actions:
+#   Variable MIRROR_REPO   e.g. SECOND-ACCOUNT/vibe-hub   (an empty repo that already exists there)
+#   Secret   MIRROR_TOKEN  a fine-grained token of the SECOND account, only for that one repo,
+#                          with "Contents: Read and write".
+# If either is missing the job stops quietly and nothing is sent.
+name: Mirror to second account
+on:
+  push:
+    branches: ['**']
+permissions:
+  contents: read
+concurrency:
+  group: mirror-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      MIRROR_REPO: ${{ vars.MIRROR_REPO }}
+      MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+    steps:
+      - name: Check settings
+        id: cfg
+        run: |
+          if [ -z "$MIRROR_REPO" ] || [ -z "$MIRROR_TOKEN" ]; then
+            echo "Mirror not set up yet (MIRROR_REPO / MIRROR_TOKEN). Nothing sent."
+            echo "go=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.go == 'yes'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push this branch to the second account
+        if: steps.cfg.outputs.go == 'yes'
+        run: |
+          echo "::add-mask::$MIRROR_TOKEN"
+          git push "https://x-access-token:${MIRROR_TOKEN}@github.com/${MIRROR_REPO}.git" "HEAD:refs/heads/${GITHUB_REF_NAME}"
